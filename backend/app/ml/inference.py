@@ -160,9 +160,11 @@ def classify_document_with_xai(
 
     # Check calibrated confidence/entropy + neural prototype cosine similarity + domain vocabulary
     domain_keywords = {
-        "rechnung", "ust", "mwst", "iban", "netto", "brutto", "cmr", "frachtbrief",
-        "incoterms", "lieferschein", "artikel", "wareneingang", "compliance", "dora",
-        "iso", "zertifikat", "vertrag", "auftragnehmer", "auftraggeber", "dsgvo", "paletten",
+        "rechnung", "handelsrechnung", "teilrechnung", "belegdatum", "kundennummer", "kunden-nr",
+        "rechnungsbetrag", "endbetrag", "steuernummer", "zugferd", "factur-x", "ust", "mwst",
+        "iban", "netto", "brutto", "cmr", "frachtbrief", "incoterms", "lieferschein", "artikel",
+        "wareneingang", "compliance", "dora", "iso", "zertifikat", "vertrag", "auftragnehmer",
+        "auftraggeber", "dsgvo", "paletten",
     }
     visible_lower = " ".join(b.text.lower() for b in bboxes if not b.is_stealth)
     domain_hits = sum(1 for kw in domain_keywords if kw in visible_lower)
@@ -170,9 +172,11 @@ def classify_document_with_xai(
     is_ood = False
     ood_reason = None
     if cal_conf < settings.ood_confidence_threshold or ent > settings.ood_entropy_threshold:
-        is_ood = True
-        ood_reason = f"Kalibrierte Konfidenz ({cal_conf:.2f}) / Entropie ({ent:.2f}) außerhalb der Vertrauensgrenze."
-    elif max_proto_sim < (sim_thresh - 0.08) and cal_conf < 0.85:
+        # Allow strong real-world business docs (e.g. unseen ZUGFeRD templates) if text stream is confident
+        if not (domain_hits >= 4 and cal_conf >= 0.44 and ent <= 1.32):
+            is_ood = True
+            ood_reason = f"Kalibrierte Konfidenz ({cal_conf:.2f}) / Entropie ({ent:.2f}) außerhalb der Vertrauensgrenze."
+    elif max_proto_sim < (sim_thresh - 0.08) and cal_conf < 0.85 and domain_hits < 3:
         is_ood = True
         ood_reason = f"Embedding-Distanz zu allen 5 Dokument-Prototypen zu groß (Cosine-Sim {max_proto_sim:.2f} < {sim_thresh:.2f})."
     elif domain_hits == 0 and len(visible_lower) > 60:

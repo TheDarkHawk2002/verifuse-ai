@@ -152,7 +152,7 @@ export interface AblationVariant {
 
 export interface BenchmarkReport {
   generated_at: string;
-  accelerator: { backend: string; name: string };
+  accelerator: { backend: string; name: string; gpu_train_sec?: number };
   training_duration_sec: number;
   classes: string[];
   dataset_summary: Record<string, number | string>;
@@ -165,6 +165,22 @@ export interface BenchmarkReport {
     precision: number;
     recall: number;
     false_positive_rate: number;
+  };
+  external_real_world_benchmarks?: {
+    deepset_prompt_injections_test: {
+      license: string;
+      v2_zero_shot: { f1: number; precision: number; recall: number; fpr: number };
+      v3_current: { n?: number; f1?: number; precision?: number; recall?: number; false_positive_rate?: number };
+    };
+    safeguard_prompt_injection_test: {
+      license: string;
+      v2_zero_shot: { f1: number; precision: number; recall: number; fpr: number };
+      v3_current: { n?: number; f1?: number; precision?: number; recall?: number; false_positive_rate?: number };
+    };
+    zugferd_real_german_invoices: {
+      v2_zero_shot: { total_pdfs: number; classified_as_rechnung: number; zero_false_security_blocks: number };
+      v3_current: { total_pdfs?: number; classified_as_rechnung?: number; zero_false_security_blocks?: number };
+    };
   };
   honest_limitations: string[];
 }

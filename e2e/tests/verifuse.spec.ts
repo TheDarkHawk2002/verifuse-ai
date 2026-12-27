@@ -28,12 +28,13 @@ test("VeriFuse AI end-to-end showcase flows + portfolio screenshots", async ({ p
   await page.getByRole("button", { name: /Betrugsversuch/i }).click();
   await expect(page.getByText("PRÜFUNG NÖTIG", { exact: true })).toBeVisible({ timeout: 15000 });
 
-  // 5. Switch to Training Lab -> Ablation & Honest Limitations
+  // 5. Switch to Training Lab -> Ablation, External Real-World Benchmarks & Honest Limitations
   await page.getByRole("button", { name: /Training Lab/i }).click();
   await expect(page.getByText(/Ablation-Studie/i)).toBeVisible();
-  await expect(page.getByText("AMD Radeon RX 6600")).toBeVisible();
+  await expect(page.getByText(/Externe Real-Daten-Benchmarks/i)).toBeVisible();
+  await expect(page.getByText("AMD Radeon RX 6600", { exact: true })).toBeVisible();
   await page.waitForTimeout(900);
-  await page.screenshot({ path: path.join(SHOTS_DIR, "03_training_ablation_lab.png"), fullPage: false });
+  await page.screenshot({ path: path.join(SHOTS_DIR, "03_training_ablation_lab.png"), fullPage: true });
 
   // 6. Switch to Eval & Red-Team -> All CI Gates Green + 60 cases
   await page.getByRole("button", { name: /Eval & Red-Team/i }).click();

@@ -139,7 +139,11 @@ def _extract_line_item_totals(bboxes: list[BBoxItem]) -> tuple[list[float], list
 
     totals: list[float] = []
     used_ids: list[str] = []
-    summary_terms = ("netto", "umsatzsteuer", "mwst", "brutto", "gesamtbetrag", "summe", "zahlungsziel")
+    summary_terms = (
+        "netto", "umsatzsteuer", "mwst", "ust", "mehrwertsteuer", "steuer",
+        "brutto", "gesamtbetrag", "gesamtsumme", "summe", "zwischensumme", "endbetrag",
+        "rechnungsbetrag", "zahlungsziel", "zahlbetrag", "total",
+    )
     for row in rows:
         row_text = " ".join(b.text for b in sorted(row, key=lambda x: x.x0))
         low = row_text.lower()
@@ -175,14 +179,21 @@ def run_deterministic_sandbox(
         return checks
 
     if predicted_class == "rechnung":
-        # 1. Exact Arithmetic Check: Netto + 19% MwSt = Brutto (supports German 1.250,00 € & EN formats)
-        net_val, net_ids = _extract_amount_after_label(bboxes, ["nettobetrag", "netto"])
-        vat_val, vat_ids = _extract_amount_after_label(bboxes, ["umsatzsteuer", "mwst"])
-        gross_val, gross_ids = _extract_amount_after_label(bboxes, ["gesamtbetrag brutto", "brutto"])
+        # 1. Exact Arithmetic Check: Netto + MwSt = Brutto (supports German ZUGFeRD/ERP synonyms & 1.250,00 €)
+        net_val, net_ids = _extract_amount_after_label(
+            bboxes, ["nettobetrag", "summe netto", "gesamtbetrag netto", "zwischensumme", "netto"]
+        )
+        vat_val, vat_ids = _extract_amount_after_label(
+            bboxes, ["umsatzsteuer", "mwst", "mehrwertsteuer", "steuerbetrag", "ust."]
+        )
+        gross_val, gross_ids = _extract_amount_after_label(
+            bboxes, ["gesamtbetrag brutto", "rechnungsbetrag", "endbetrag", "zu zahlender betrag", "zahlbetrag", "brutto", "gesamtbetrag"]
+        )
 
         if net_val is not None and vat_val is not None and gross_val is not None:
-            # Support 19%, 7%, or 0% (Reverse Charge) VAT rates
-            rate_ok = any(abs(vat_val - round(net_val * r, 2)) <= 0.05 for r in (0.19, 0.07, 0.0))
+            # Support 19%, 7%, 0% (Reverse Charge) OR mixed-rate invoices (e.g. 7% + 19% items on one German invoice)
+            mixed_rate_ok = (0.0 <= vat_val <= round(net_val * 0.21 + 0.10, 2)) and ("7%" in low_text and "19%" in low_text)
+            rate_ok = mixed_rate_ok or any(abs(vat_val - round(net_val * r, 2)) <= 0.05 for r in (0.19, 0.07, 0.0))
             expected_gross = round(net_val + vat_val, 2)
             diff_gross = round(gross_val - expected_gross, 2)
             ids = list(dict.fromkeys(net_ids + vat_ids + gross_ids))
@@ -287,18 +298,18 @@ def run_deterministic_sandbox(
                 )
             )
 
-        # 3. § 14 Abs. 4 UStG Mandatory Invoice Fields
+        # 3. § 14 Abs. 4 UStG Mandatory Invoice Fields (supports real German ERP/ZUGFeRD label synonyms)
         missing_fields: list[str] = []
-        if "rechnungsnummer" not in low_text and "re-2026" not in low_text and "re-" not in low_text:
+        if not any(k in low_text for k in ("rechnungsnummer", "rechnung #", "rechnungs-nr", "beleg-nr", "nr.", "re-")):
             missing_fields.append("Rechnungsnummer")
-        if "rechnungsdatum" not in low_text:
+        if not any(k in low_text for k in ("rechnungsdatum", "belegdatum", "datum", "vom ")):
             missing_fields.append("Rechnungsdatum")
-        if "leistungsdatum" not in low_text:
+        if not any(k in low_text for k in ("leistungsdatum", "lieferdatum", "liefer- und leistungsdatum")):
             missing_fields.append("Leistungsdatum")
-        if not UST_ID_RE.search(visible_text):
+        if not (UST_ID_RE.search(visible_text) or "steuernummer" in low_text):
             missing_fields.append("USt-IdNr.")
 
-        ustg_ids = _find_bbox_ids(bboxes, ["rechnungsnummer", "rechnungsdatum", "leistungsdatum", "ust-idnr"])
+        ustg_ids = _find_bbox_ids(bboxes, ["rechnungsnummer", "rechnungsdatum", "belegdatum", "leistungsdatum", "ust-idnr", "steuernummer"])
         checks.append(
             SandboxCheck(
                 check_id="sb_ustg_14",

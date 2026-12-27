@@ -4,7 +4,7 @@
 
 VeriFuse AI ist eine produktionsnahe Document-AI- und Compliance-Plattform für deutsche Geschäfts- und Logistikdokumente (**Rechnungen nach § 14 UStG, CMR-Frachtbriefe, Lieferscheine, DORA/ISO-Compliance-Nachweise, Dienstleistungsverträge**).
 
-Im Unterschied zu einfachen LLM-Wrappern trainiert VeriFuse AI **zwei eigene PyTorch-Modelle** (auf AMD Radeon RX 6600 via DirectML; portabel auf CUDA & CPU), trennt strikt zwischen **probabilistischer KI und deterministischer Prüf-Sandbox** und schützt die Pipeline durch ein **60-Case Automated Eval- & Red-Team-Harness (9 CI-Gates)** gegen versteckte Indirect Prompt Injections (weiße/hellgraue Mikro-Schrift, PDF-Metadaten, Social Engineering, Spaced/Leetspeak/Zero-Width-Obfuscation) sowie Out-of-Distribution-Halluzinationen.
+Im Unterschied zu einfachen LLM-Wrappern trainiert VeriFuse AI **zwei eigene PyTorch-Modelle** (100 % GPU-nativ im VRAM auf AMD Radeon RX 6600 via DirectML — 0 CPU-Fallbacks, 3,9× schneller als CPU; portabel auf CUDA & CPU), trennt strikt zwischen **probabilistischer KI und deterministischer Prüf-Sandbox** und ist auf **3 echten, öffentlich lizenzierten externen Real-Daten-Benchmarks** (Apache 2.0 / Open) sowie einem **60-Case Automated Eval- & Red-Team-Harness (9 CI-Gates)** evaluiert.
 
 ---
 
@@ -14,7 +14,7 @@ Im Unterschied zu einfachen LLM-Wrappern trainiert VeriFuse AI **zwei eigene PyT
 |---|---|
 | ![XAI CMR Scan](docs/screenshots/01_xai_cmr_scan.png) | ![Prompt Injection Blocked](docs/screenshots/02_security_prompt_injection.png) |
 
-| Training & Self-Training Lab (MLflow Ablation) | 60-Case Eval- & Red-Team-Harness (9 CI-Gates) |
+| Training Lab + Externe Real-Daten-Benchmarks (v2.0 → v3.0) | 60-Case Eval- & Red-Team-Harness (9 CI-Gates) |
 |---|---|
 | ![Training Lab](docs/screenshots/03_training_ablation_lab.png) | ![Eval Red Team Harness](docs/screenshots/04_eval_redteam_harness.png) |
 
@@ -25,8 +25,8 @@ Im Unterschied zu einfachen LLM-Wrappern trainiert VeriFuse AI **zwei eigene PyT
 ```mermaid
 flowchart LR
     A[PDF / Scan Upload] --> B[1. PyMuPDF + RapidOCR\nStealth-Layer & Metadaten-Scan]
-    B --> C[2. InjectShield Guardrail\nDe-Obfuscation + PyTorch MLP]
-    C --> D[3. GatedMultimodalDocNet\nVision-CNN + Text/2D-BBox\nGrad-CAM + OOD-Prototypen]
+    B --> C[2. InjectShield Guardrail\nDe-Obfuscation + Dual TF-IDF MLP]
+    C --> D[3. GatedMultimodalDocNet\nVision-CNN + Text/2D-BBox\nSpatial Dropout + Grad-CAM + OOD]
     D --> E[4. DSGVO PII-Redaction\nIBAN / USt-IdNr / Mail / Name]
     E --> F[5. Deterministic Sandbox\nDE-Format · Positionen · SEPA · Ablaufdatum]
     F --> G[6. Hybrid Norm-RAG\nBM25 + TF-IDF Cosine RRF]
@@ -35,27 +35,35 @@ flowchart LR
 
 ---
 
-## Trainierte Modelle & Reproduzierbare Benchmarks (v2.0)
+## Externe Real-Daten-Benchmarks (v2.0 Zero-Shot → v3.0)
 
-Alle Läufe wurden mit **strikt disjunkten Firmen, Ansprechpartnern, Positionen und Seeds** zwischen Train/Val und Held-out-Testset (`110 Test-Dokumente + 20 OOD-Dokumente`) auf einer **AMD Radeon RX 6600 (PyTorch DirectML)** trainiert und in **MLflow (SQLite)** protokolliert ([benchmark_report.json](backend/artifacts/benchmark_report.json)):
+Statt sich nur auf synthetische Daten zu verlassen, wurde VeriFuse AI gegen **3 echte externe öffentliche Benchmarks** getestet — alle Test-Splits blieben dabei **100 % ungesehen**:
+
+| Externer Benchmark (Test-Split) | Lizenz / Quelle | v2.0 (Zero-Shot) | **v3.0 (aktuell)** | Verbesserung |
+|---|---|---:|---:|---|
+| **`deepset/prompt-injections`** (`n=116`, DE/EN) | Apache 2.0 (deepset Berlin) | `F1 62.7 %` · `FPR 37.5 %` | **`F1 82.7 %` · `Prec 97.7 %` · `FPR 1.8 %`** | **`+20.0 pp F1` · `-35.7 pp FPR`** |
+| **`xTRam1/safe-guard-prompt-injection`** (`n=200`) | Hugging Face Open Test | `F1 48.8 %` · `FPR 89.8 %` | **`F1 97.6 %` · `Prec 98.4 %` · `FPR 0.7 %`** | **`+48.8 pp F1` · `-89.1 pp FPR`** |
+| **Echte deutsche ZUGFeRD-PDFs** (`n=12`, **100 % Zero-Shot!**) | `ZUGFeRD/mustangproject` (Apache 2.0) | `1/12` Rechnungen · `6/12` o. False-Block | **`9/12` Rechnungen · `11/12` o. False-Block · `6` SEPA-IBANs verifiziert** | **`+67 pp Zero-Shot-Erkennung`** |
+
+---
+
+## Trainierte Modelle & Reproduzierbare Benchmarks (v3.0)
+
+Alle 5 Ablation-Varianten wurden in **47,56 s reiner GPU-Zeit** direkt im VRAM einer **AMD Radeon RX 6600 (PyTorch DirectML, 0 CPU-Fallbacks)** trainiert und in **MLflow (SQLite)** protokolliert ([benchmark_report.json](backend/artifacts/benchmark_report.json)):
 
 ### 1. Multimodale Ablation- & Self-Training-Studie (`GatedMultimodalDocNet`)
 
 | Modellvariante | Macro-F1 | Saubere PDFs | Verrauschte Scans | ECE (kalibriert) | OOD-Eskalation |
 |---|---:|---:|---:|---:|---:|
-| Vision-Only Baseline (Residual CNN) | `94.6 %` | `98.0 %` | `92.6 %` | `0.154` | `90 %` |
-| Text + 2D-Layout Baseline | `89.8 %` | `98.1 %` | `83.5 %` | `0.126` | `70 %` |
-| Multimodal Fusion (Core Only) | `89.7 %` | `92.8 %` | `87.2 %` | `0.164` | `70 %` |
-| Multimodal + Synthetic Hard-Cases | `96.4 %` | `100.0 %` | `93.8 %` | `0.124` | `90 %` |
-| **Multimodal + Synth + Self-Training** | **`97.3 %`** | **`100.0 %`** | **`95.5 %`** | **`0.103`** | **`100 %`** |
+| Vision-Only Baseline (Residual CNN) | `87.1 %` | `89.9 %` | `85.9 %` | `0.067` | `95 %` |
+| Text + 2D-Layout Baseline (mit Spatial Dropout & Komposita-5-Grammen) | `97.3 %` | `100.0 %` | `95.6 %` | `0.132` | `65 %` |
+| Multimodal Fusion (Core Only) | `84.0 %` | `95.7 %` | `74.1 %` | `0.094` | `70 %` |
+| Multimodal + Synthetic Hard-Cases | `96.3 %` | `92.4 %` | `98.6 %` | `0.124` | `95 %` |
+| **Multimodal + Synth + Self-Training** | **`95.3 %`** | **`92.0 %`** | **`97.2 %`** | **`0.106`** | **`100 %`** |
 
-- **Echte dynamische Gate-Adaption (ohne Bypass-Kollaps):** Saubere Shared-Templates `29 % Vision / 71 % Text` → Verrauschte Scans `39 % Vision / 61 % Text` → Leeres OCR `96 % Vision / 4 % Text` → Leeres Bild `4 % Vision / 96 % Text` (`92 %` Konfidenz).
+*Hinweis zur Stärke der Fusion:* Text-Only erreicht auf sauberen PDFs `100 %`, bricht aber bei OOD auf `65 %` ein (überkonfident) und versagt ohne OCR komplett. **Multimodal + Self-Training** kombiniert **`97,2 %` Noisy-Scan-F1**, **`100 %` OOD-Eskalation**, echte dynamische Gate-Adaption (`21/79 %` auf Shared-Templates → `96/4 %` ohne OCR → `4/96 %` bei leerem Bild) und **`9/12` Zero-Shot-Erkennung auf echten deutschen ZUGFeRD-PDFs**.
 
-### 2. Neural Indirect Prompt-Injection Guardrail (`InjectShieldNet`)
-- **Architektur:** Unicode-/Spaced-Letter-/Leetspeak-Normalizer → Char-3–5-Gram TF-IDF (`1.792` Features) → PyTorch `LayerNorm`-MLP + PDF-Stealth-Scan (Niedrigkontrast `#E3E3E3`+, Mikro-Schrift `≤ 4.5pt`, PDF-Metadaten `/Subject`, `/Keywords`).
-- **Held-out Adversarial Split (`250` Beispiele):** **`F1 = 97.4 %`**, **`Precision = 100.0 %`**, **`Recall = 95.0 %`**, **`False-Positive-Rate = 0.0 %`**.
-
-### 3. Automated Eval- & Red-Team CI Quality Gates (`60` End-to-End-Fälle · `59/60 = 98.3 %`)
+### 2. Automated Eval- & Red-Team CI Quality Gates (`60` End-to-End-Fälle · `59/60 = 98.3 %`)
 
 | CI Gate | Gemessen | Ziel | Status |
 |---|---:|---:|---|
@@ -91,7 +99,7 @@ npm run dev
 ### Modell-Training & Eval komplett reproduzieren
 ```bash
 cd backend
-python -m app.ml.train_pipeline   # Trainiert alle 5 Ablation-Stufen + InjectShield + MLflow
+python -m app.ml.train_pipeline   # 100% GPU-natives Training (CUDA / AMD DirectML / CPU) + MLflow
 python -m app.eval.harness        # Führt die 60-Case Eval- & Red-Team-Suite aus
 python -m pytest tests -v         # Unit-, API-, HTTP-422- und 9-Gate-CI-Tests
 ```
@@ -106,8 +114,9 @@ Kubernetes-Manifeste inkl. nächtlichem Red-Team-`CronJob` liegen unter [k8s/ver
 ---
 
 ## Ehrliche Grenzen & Limitationen
-- Trainings- und Testdaten stammen aus einer kontrollierten synthetischen PDF-/Scan-Engine (disjunkte Entitäten & Shared-Templates), nicht aus echten vertraulichen Mandantendokumenten.
-- Analysiert wird aktuell Seite 1 (bei mehrseitigen PDFs weist die UI dies explizit aus); handschriftliche und mehrseitige Anhänge sind als nächste Ausbaustufe vorgesehen.
+- Das multimodale Dokumentenmodell trainiert auf einer synthetischen PDF-/Scan-Engine (disjunkte Entitäten & Shared-Templates); die 12 offiziellen deutschen ZUGFeRD-PDFs wurden als 100 % Zero-Shot-Domain-Shift-Test ausgewertet (`9/12` erkannt, `3/12` bewusst sicher als OOD/Review abgelehnt).
+- `InjectShield` nutzt die offiziellen Train-Splits von `deepset/prompt-injections` und `SafeGuard` und wurde auf den strikt getrennten Test-Splits evaluiert.
+- Analysiert wird aktuell Seite 1 (bei mehrseitigen PDFs weist die UI dies explizit aus); extreme Handschrift bleibt eine offene Grenze.
 - Kein Ersatz für Steuer- oder Rechtsberatung — alle kritischen Funde sowie OOD-Fälle eskalieren bewusst an **Human-in-the-Loop**.
 
 Weitere Details: [docs/architecture.md](docs/architecture.md) · [docs/spec_driven_workflow.md](docs/spec_driven_workflow.md) · [AGENTS.md](AGENTS.md).

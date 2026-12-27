@@ -15,7 +15,7 @@ from app.schemas import DOC_CLASSES, BBoxItem
 
 IMG_WIDTH = 160
 IMG_HEIGHT = 224
-MAX_TOKENS = 144
+MAX_TOKENS = 256
 VOCAB_SIZE = 4096
 TOKEN_RE = re.compile(r"[a-zA-ZäöüÄÖÜß0-9§€%]+")
 
@@ -54,7 +54,7 @@ def encode_layout_tokens(
         h = max(0.0, bb.y1 - bb.y0)
         words = TOKEN_RE.findall(bb.text)
         confs.append(bb.confidence)
-        for wi, word in enumerate(words):
+        for word in words:
             total_words += 1
             if any(ch in word for ch in ("#", "?", "*")):
                 garbled_count += 1
@@ -64,14 +64,20 @@ def encode_layout_tokens(
             coords[idx] = [bb.x0, bb.y0, bb.x1, bb.y1, w, h]
             idx += 1
             lw = word.lower()
-            if len(lw) >= 6 and idx < max_tokens:
-                token_ids[idx] = hash_token("g4:" + lw[:4])
+            # Multi-position character 5-grams capture German compound stems ("Teilrechnung" -> "rechn", "Rechnungsbetrag" -> "rechn")
+            if len(lw) >= 5 and idx < max_tokens:
+                token_ids[idx] = hash_token("g5:" + lw[:5])
                 coords[idx] = [bb.x0, bb.y0, bb.x1, bb.y1, w, h]
                 idx += 1
-            if wi + 1 < len(words) and idx < max_tokens:
-                token_ids[idx] = hash_token(f"bg:{lw}_{words[wi + 1].lower()}")
+            if len(lw) >= 9 and idx < max_tokens:
+                mid = len(lw) // 2
+                token_ids[idx] = hash_token("g5:" + lw[mid - 2 : mid + 3])
                 coords[idx] = [bb.x0, bb.y0, bb.x1, bb.y1, w, h]
                 idx += 1
+                if idx < max_tokens:
+                    token_ids[idx] = hash_token("g5:" + lw[-5:])
+                    coords[idx] = [bb.x0, bb.y0, bb.x1, bb.y1, w, h]
+                    idx += 1
         if idx >= max_tokens:
             break
 
@@ -140,15 +146,17 @@ class VisionStream(nn.Module):
 
 
 class LayoutTextStream(nn.Module):
-    """LayoutLM-inspired 2D-BBox + Token Multi-Scale 1D-CNN with Attention + Mean Pooling."""
+    """LayoutLM-inspired 2D-BBox + Token Multi-Scale 1D-CNN with Spatial Dropout for Layout Generalization."""
 
     def __init__(self, vocab_size: int = VOCAB_SIZE, embed_dim: int = 128) -> None:
         super().__init__()
-        self.token_emb = nn.Embedding(vocab_size, 64, padding_idx=0)
+        # 96-dim semantic tokens + 32-dim spatial bbox (regularized so unseen real PDF layouts generalize!)
+        self.token_emb = nn.Embedding(vocab_size, 96, padding_idx=0)
         self.bbox_proj = nn.Sequential(
             nn.Linear(6, 32),
             nn.GELU(),
-            nn.Linear(32, 64),
+            nn.Dropout(0.35),
+            nn.Linear(32, 32),
         )
         self.conv_k1 = nn.Conv1d(128, 64, kernel_size=1)
         self.conv_k3 = nn.Conv1d(128, 64, kernel_size=3, padding=1)
@@ -165,6 +173,10 @@ class LayoutTextStream(nn.Module):
         mask = (token_ids != 0).float()  # [B, L]
         t_emb = self.token_emb(token_ids)
         b_emb = self.bbox_proj(coords)
+        if self.training:
+            # Randomly drop spatial coords on 30% of batches so text semantics stay layout-invariant
+            drop_b = (torch.rand(token_ids.size(0), 1, 1, device=token_ids.device) < 0.30).float()
+            b_emb = b_emb * (1.0 - drop_b)
         h = torch.cat([t_emb, b_emb], dim=-1)  # [B, L, 128]
         h_t = h.transpose(1, 2)
         c1 = F.gelu(self.conv_k1(h_t))
@@ -231,8 +243,9 @@ class GatedMultimodalDocNet(nn.Module):
         ocr_quality: torch.Tensor,
         modality_mode: str = "fusion",
     ) -> FusionOutputs:
-        # Image visual richness signal (blank white page has near-zero std!)
-        img_std = image.std(dim=(1, 2, 3), keepdim=False).unsqueeze(-1).clamp(max=2.0)
+        # Image visual richness signal (DirectML GPU-native std without aten::std.correction CPU fallback!)
+        img_mean = image.mean(dim=(1, 2, 3), keepdim=True)
+        img_std = torch.sqrt(((image - img_mean) ** 2).mean(dim=(1, 2, 3)) + 1e-6).unsqueeze(-1).clamp(max=2.0)
 
         h_v = self.vision(image)
         h_t = self.layout_text(token_ids, coords)

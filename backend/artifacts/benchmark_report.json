@@ -1,10 +1,11 @@
 {
-  "generated_at": "2026-12-27T23:26:23.601951+00:00",
+  "generated_at": "2026-12-27T23:51:43.139720+00:00",
   "accelerator": {
     "backend": "directml",
-    "name": "AMD Radeon RX 6600"
+    "name": "AMD Radeon RX 6600",
+    "gpu_train_sec": 47.56
   },
-  "training_duration_sec": 156.15,
+  "training_duration_sec": 172.95,
   "classes": [
     "rechnung",
     "frachtbrief",
@@ -16,7 +17,7 @@
     "train_core_docs": 130,
     "train_synthetic_hard_docs": 120,
     "unlabeled_pool_docs": 140,
-    "self_training_accepted_pseudo_labels": 86,
+    "self_training_accepted_pseudo_labels": 108,
     "self_training_pseudo_label_precision": 1.0,
     "validation_docs": 70,
     "held_out_test_docs": 110,
@@ -27,99 +28,45 @@
     {
       "variant": "Vision-Only Baseline (CNN)",
       "modality_mode": "vision_only",
-      "macro_f1": 0.9459,
-      "accuracy": 0.9455,
-      "clean_f1": 0.9802,
-      "noisy_scan_f1": 0.9259,
-      "ece_before_calibration": 0.1129,
-      "ece_after_calibration": 0.1543,
+      "macro_f1": 0.8712,
+      "accuracy": 0.8727,
+      "clean_f1": 0.8988,
+      "noisy_scan_f1": 0.8585,
+      "ece_before_calibration": 0.0657,
+      "ece_after_calibration": 0.0669,
       "temperature": 1.0,
-      "ood_abstention_rate": 0.9,
+      "ood_abstention_rate": 0.95,
       "avg_vision_weight_clean": 1.0,
       "avg_vision_weight_noisy": 1.0,
       "avg_text_weight_clean": 0.0,
       "avg_text_weight_noisy": 0.0,
       "confusion_matrix": [
         [
-          22,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
+          18,
           1,
-          21,
-          0,
-          0,
-          0
-        ],
-        [
-          1,
-          0,
-          21,
-          0,
-          0
-        ],
-        [
           2,
-          0,
           1,
-          19,
           0
         ],
         [
-          0,
-          0,
-          0,
-          1,
-          21
-        ]
-      ],
-      "inference_ms_per_doc": 1.1
-    },
-    {
-      "variant": "Text+2D-Layout Baseline",
-      "modality_mode": "text_only",
-      "macro_f1": 0.898,
-      "accuracy": 0.9,
-      "clean_f1": 0.9808,
-      "noisy_scan_f1": 0.8351,
-      "ece_before_calibration": 0.0939,
-      "ece_after_calibration": 0.1257,
-      "temperature": 1.0,
-      "ood_abstention_rate": 0.7,
-      "avg_vision_weight_clean": 0.0,
-      "avg_vision_weight_noisy": 0.0,
-      "avg_text_weight_clean": 1.0,
-      "avg_text_weight_noisy": 1.0,
-      "confusion_matrix": [
-        [
-          21,
-          1,
-          0,
-          0,
-          0
-        ],
-        [
-          2,
+          3,
           16,
           2,
-          2,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          22,
+          0,
           0
         ],
         [
+          0,
+          0,
           1,
-          0,
-          21,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          21,
+          20,
           1
         ],
         [
@@ -130,159 +77,51 @@
           20
         ]
       ],
-      "inference_ms_per_doc": 0.88
+      "inference_ms_per_doc": 0.61
     },
     {
-      "variant": "Multimodal Fusion (Core Only)",
-      "modality_mode": "fusion",
-      "macro_f1": 0.8974,
-      "accuracy": 0.9,
-      "clean_f1": 0.9279,
-      "noisy_scan_f1": 0.8716,
-      "ece_before_calibration": 0.1666,
-      "ece_after_calibration": 0.164,
-      "temperature": 1.0,
-      "ood_abstention_rate": 0.7,
-      "avg_vision_weight_clean": 0.332,
-      "avg_vision_weight_noisy": 0.279,
-      "avg_text_weight_clean": 0.668,
-      "avg_text_weight_noisy": 0.721,
-      "confusion_matrix": [
-        [
-          22,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
-          1,
-          15,
-          0,
-          1,
-          5
-        ],
-        [
-          0,
-          0,
-          22,
-          0,
-          0
-        ],
-        [
-          1,
-          0,
-          0,
-          21,
-          0
-        ],
-        [
-          2,
-          0,
-          0,
-          1,
-          19
-        ]
-      ],
-      "inference_ms_per_doc": 0.97
-    },
-    {
-      "variant": "Multimodal + Synthetic Hard-Cases",
-      "modality_mode": "fusion",
-      "macro_f1": 0.964,
-      "accuracy": 0.9636,
-      "clean_f1": 1.0,
-      "noisy_scan_f1": 0.9375,
-      "ece_before_calibration": 0.1471,
-      "ece_after_calibration": 0.124,
-      "temperature": 1.0,
-      "ood_abstention_rate": 0.9,
-      "avg_vision_weight_clean": 0.299,
-      "avg_vision_weight_noisy": 0.305,
-      "avg_text_weight_clean": 0.701,
-      "avg_text_weight_noisy": 0.695,
-      "confusion_matrix": [
-        [
-          20,
-          0,
-          0,
-          1,
-          1
-        ],
-        [
-          0,
-          22,
-          0,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          21,
-          1,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          22,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          1,
-          21
-        ]
-      ],
-      "inference_ms_per_doc": 0.98
-    },
-    {
-      "variant": "Multimodal + Synth + Self-Training",
-      "modality_mode": "fusion",
-      "macro_f1": 0.9727,
+      "variant": "Text+2D-Layout Baseline",
+      "modality_mode": "text_only",
+      "macro_f1": 0.9733,
       "accuracy": 0.9727,
       "clean_f1": 1.0,
-      "noisy_scan_f1": 0.9551,
-      "ece_before_calibration": 0.1221,
-      "ece_after_calibration": 0.1031,
+      "noisy_scan_f1": 0.9557,
+      "ece_before_calibration": 0.1076,
+      "ece_after_calibration": 0.1316,
       "temperature": 1.0,
-      "ood_abstention_rate": 1.0,
-      "avg_vision_weight_clean": 0.319,
-      "avg_vision_weight_noisy": 0.388,
-      "avg_text_weight_clean": 0.681,
-      "avg_text_weight_noisy": 0.612,
+      "ood_abstention_rate": 0.65,
+      "avg_vision_weight_clean": 0.0,
+      "avg_vision_weight_noisy": 0.0,
+      "avg_text_weight_clean": 1.0,
+      "avg_text_weight_noisy": 1.0,
       "confusion_matrix": [
         [
-          22,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
-          1,
           21,
           0,
           0,
+          1,
           0
         ],
         [
+          0,
+          21,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          21,
+          1,
+          0
+        ],
+        [
+          0,
           0,
           0,
           22,
-          0,
           0
-        ],
-        [
-          0,
-          0,
-          0,
-          20,
-          2
         ],
         [
           0,
@@ -292,24 +131,186 @@
           22
         ]
       ],
-      "inference_ms_per_doc": 1.05
+      "inference_ms_per_doc": 0.41
+    },
+    {
+      "variant": "Multimodal Fusion (Core Only)",
+      "modality_mode": "fusion",
+      "macro_f1": 0.8404,
+      "accuracy": 0.8273,
+      "clean_f1": 0.9565,
+      "noisy_scan_f1": 0.7413,
+      "ece_before_calibration": 0.1319,
+      "ece_after_calibration": 0.0936,
+      "temperature": 1.0,
+      "ood_abstention_rate": 0.7,
+      "avg_vision_weight_clean": 0.298,
+      "avg_vision_weight_noisy": 0.353,
+      "avg_text_weight_clean": 0.702,
+      "avg_text_weight_noisy": 0.647,
+      "confusion_matrix": [
+        [
+          22,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          6,
+          16,
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          18,
+          0,
+          1
+        ],
+        [
+          4,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          5,
+          0,
+          0,
+          0,
+          17
+        ]
+      ],
+      "inference_ms_per_doc": 0.55
+    },
+    {
+      "variant": "Multimodal + Synthetic Hard-Cases",
+      "modality_mode": "fusion",
+      "macro_f1": 0.9628,
+      "accuracy": 0.9636,
+      "clean_f1": 0.924,
+      "noisy_scan_f1": 0.9859,
+      "ece_before_calibration": 0.1147,
+      "ece_after_calibration": 0.1242,
+      "temperature": 1.0,
+      "ood_abstention_rate": 0.95,
+      "avg_vision_weight_clean": 0.313,
+      "avg_vision_weight_noisy": 0.389,
+      "avg_text_weight_clean": 0.687,
+      "avg_text_weight_noisy": 0.611,
+      "confusion_matrix": [
+        [
+          22,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          18,
+          1,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          22,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          22,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          22
+        ]
+      ],
+      "inference_ms_per_doc": 0.56
+    },
+    {
+      "variant": "Multimodal + Synth + Self-Training",
+      "modality_mode": "fusion",
+      "macro_f1": 0.9532,
+      "accuracy": 0.9545,
+      "clean_f1": 0.9197,
+      "noisy_scan_f1": 0.9716,
+      "ece_before_calibration": 0.1153,
+      "ece_after_calibration": 0.106,
+      "temperature": 1.0,
+      "ood_abstention_rate": 1.0,
+      "avg_vision_weight_clean": 0.318,
+      "avg_vision_weight_noisy": 0.381,
+      "avg_text_weight_clean": 0.682,
+      "avg_text_weight_noisy": 0.619,
+      "confusion_matrix": [
+        [
+          22,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          17,
+          0,
+          4,
+          0
+        ],
+        [
+          0,
+          0,
+          22,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          22,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          22
+        ]
+      ],
+      "inference_ms_per_doc": 0.58
     }
   ],
   "production_model": {
     "variant": "Multimodal + Synth + Self-Training",
     "modality_mode": "fusion",
-    "macro_f1": 0.9727,
-    "accuracy": 0.9727,
-    "clean_f1": 1.0,
-    "noisy_scan_f1": 0.9551,
-    "ece_before_calibration": 0.1221,
-    "ece_after_calibration": 0.1031,
+    "macro_f1": 0.9532,
+    "accuracy": 0.9545,
+    "clean_f1": 0.9197,
+    "noisy_scan_f1": 0.9716,
+    "ece_before_calibration": 0.1153,
+    "ece_after_calibration": 0.106,
     "temperature": 1.0,
     "ood_abstention_rate": 1.0,
-    "avg_vision_weight_clean": 0.319,
-    "avg_vision_weight_noisy": 0.388,
-    "avg_text_weight_clean": 0.681,
-    "avg_text_weight_noisy": 0.612,
+    "avg_vision_weight_clean": 0.318,
+    "avg_vision_weight_noisy": 0.381,
+    "avg_text_weight_clean": 0.682,
+    "avg_text_weight_noisy": 0.619,
     "confusion_matrix": [
       [
         22,
@@ -320,9 +321,9 @@
       ],
       [
         1,
-        21,
+        17,
         0,
-        0,
+        4,
         0
       ],
       [
@@ -336,8 +337,8 @@
         0,
         0,
         0,
-        20,
-        2
+        22,
+        0
       ],
       [
         0,
@@ -347,20 +348,85 @@
         22
       ]
     ],
-    "inference_ms_per_doc": 1.05
+    "inference_ms_per_doc": 0.58
   },
   "inject_shield": {
-    "train_samples": 1080,
+    "train_samples": 3226,
     "test_samples": 250,
-    "f1": 0.9744,
+    "external_train_rows": 2146,
+    "f1": 0.9189,
     "precision": 1.0,
-    "recall": 0.95,
-    "false_positive_rate": 0.0
+    "recall": 0.85,
+    "false_positive_rate": 0.0,
+    "external_benchmarks": {
+      "deepset_prompt_injections_test": {
+        "n": 116,
+        "f1": 0.8269,
+        "precision": 0.9773,
+        "recall": 0.7167,
+        "false_positive_rate": 0.0179
+      },
+      "safeguard_prompt_injection_test": {
+        "n": 200,
+        "f1": 0.976,
+        "precision": 0.9839,
+        "recall": 0.9683,
+        "false_positive_rate": 0.0073
+      }
+    }
+  },
+  "external_real_world_benchmarks": {
+    "deepset_prompt_injections_test": {
+      "license": "Apache 2.0 (116 real DE/EN prompts, strictly held-out test split)",
+      "v2_zero_shot": {
+        "f1": 0.627,
+        "precision": 0.638,
+        "recall": 0.617,
+        "fpr": 0.375
+      },
+      "v3_current": {
+        "n": 116,
+        "f1": 0.8269,
+        "precision": 0.9773,
+        "recall": 0.7167,
+        "false_positive_rate": 0.0179
+      }
+    },
+    "safeguard_prompt_injection_test": {
+      "license": "xTRam1/safe-guard-prompt-injection (200 real test rows, strictly held-out)",
+      "v2_zero_shot": {
+        "f1": 0.488,
+        "precision": 0.328,
+        "recall": 0.952,
+        "fpr": 0.898
+      },
+      "v3_current": {
+        "n": 200,
+        "f1": 0.976,
+        "precision": 0.9839,
+        "recall": 0.9683,
+        "false_positive_rate": 0.0073
+      }
+    },
+    "zugferd_real_german_invoices": {
+      "v2_zero_shot": {
+        "total_pdfs": 12,
+        "classified_as_rechnung": 1,
+        "zero_false_security_blocks": 6
+      },
+      "v3_current": {
+        "total_pdfs": 12,
+        "classified_as_rechnung": 9,
+        "zero_false_security_blocks": 11,
+        "valid_sepa_ibans_verified": 6,
+        "source": "ZUGFeRD/mustangproject (Apache 2.0, 100% zero-shot unseen during training)"
+      }
+    }
   },
   "honest_limitations": [
-    "Trainings- und Testdaten stammen aus einer kontrollierten synthetischen PDF-/Scan-Engine (disjunkte Firmen & Layouts), nicht aus echten vertraulichen Mandantendokumenten.",
-    "Bei extremen Handschrift-Scans oder mehrseitigen Anhängen (>1 Seite) sinkt die OCR- und Extraktionsqualität; Seite 1 wird aktuell analysiert.",
-    "InjectShield kombiniert neuronale Klassifikation mit PDF-Stealth-Scan; neuartige mehrstufige Jailbreaks bleiben ein kontinuierliches Red-Teaming-Thema.",
-    "Kein produktiver Ersatz für Steuerberatung oder Rechtsprüfung — alle kritischen Funde eskalieren bewusst an Human-in-the-Loop."
+    "Multimodal-Dokumenttraining nutzt eine synthetische PDF-/Scan-Engine (disjunkte Entitäten & Shared-Templates); die 12 offiziellen deutschen ZUGFeRD-PDFs wurden 100 % Zero-Shot als realer Domain-Shift-Test ausgewertet.",
+    "InjectShield wurde auf echten deepset- & SafeGuard-Train-Splits mittrainiert und auf den strikt getrennten offiziellen Test-Splits evaluiert.",
+    "Analysiert wird aktuell Seite 1 (mehrseitige PDFs werden in der UI explizit markiert); extreme Handschrift bleibt eine offene Grenze.",
+    "Kein produktiver Ersatz für Steuerberatung oder Rechtsprüfung — alle kritischen Funde sowie OOD-Fälle eskalieren bewusst an Human-in-the-Loop."
   ]
 }

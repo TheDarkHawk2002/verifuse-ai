@@ -7,8 +7,9 @@ from dataclasses import dataclass
 import torch
 import torch.nn as nn
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.pipeline import FeatureUnion
 
-INJECT_FEATURE_DIM = 1792
+INJECT_FEATURE_DIM = 4096
 
 ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]")
 # Matches spaced-out obfuscation like "I g n o r e   a l l" (runs of >=4 single letters separated by single spaces)
@@ -50,31 +51,50 @@ INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
-def build_shield_vectorizer() -> TfidfVectorizer:
-    """Character 3-5-gram TF-IDF vectorizer: zero unseen-token noise, robust to DE/EN inflection & obfuscation."""
-    return TfidfVectorizer(
-        analyzer="char_wb",
-        ngram_range=(3, 5),
-        max_features=INJECT_FEATURE_DIM,
-        lowercase=True,
-        sublinear_tf=True,
+def build_shield_vectorizer() -> FeatureUnion:
+    """Dual Word (1-2-gram) + Char (3-5-gram) TF-IDF: captures semantics & obfuscation across DE/EN."""
+    return FeatureUnion(
+        [
+            (
+                "word",
+                TfidfVectorizer(
+                    analyzer="word",
+                    ngram_range=(1, 2),
+                    max_features=2048,
+                    lowercase=True,
+                    sublinear_tf=True,
+                ),
+            ),
+            (
+                "char",
+                TfidfVectorizer(
+                    analyzer="char_wb",
+                    ngram_range=(3, 5),
+                    max_features=2048,
+                    lowercase=True,
+                    sublinear_tf=True,
+                ),
+            ),
+        ]
     )
 
 
 class InjectShieldNet(nn.Module):
-    """Compact PyTorch Residual MLP Guardrail on Char-Ngram TF-IDF features (DirectML/CUDA/CPU native)."""
+    """Compact PyTorch Residual MLP Guardrail on Dual Word+Char TF-IDF features (DirectML/CUDA/CPU native)."""
 
     def __init__(self, input_dim: int = INJECT_FEATURE_DIM) -> None:
         super().__init__()
         self.input_dim = input_dim
         self.net = nn.Sequential(
-            nn.Linear(input_dim, 128),
-            nn.LayerNorm(128),
+            nn.Linear(input_dim, 192),
+            nn.LayerNorm(192),
             nn.GELU(),
-            nn.Dropout(0.30),
-            nn.Linear(128, 32),
+            nn.Dropout(0.35),
+            nn.Linear(192, 48),
+            nn.LayerNorm(48),
             nn.GELU(),
-            nn.Linear(32, 1),
+            nn.Dropout(0.20),
+            nn.Linear(48, 1),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

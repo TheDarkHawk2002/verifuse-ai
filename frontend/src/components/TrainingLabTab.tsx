@@ -217,6 +217,87 @@ export function TrainingLabTab({ benchmark }: Props) {
         </div>
       </div>
 
+      {/* External Real-World Benchmark Comparison (v2.0 Zero-Shot -> v3.0) */}
+      {benchmark.external_real_world_benchmarks && (
+        <div className="glass-card rounded-2xl p-4 border border-cyan-500/25">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-100">
+                Externe Real-Daten-Benchmarks (Vorher v2.0 Zero-Shot → v3.0)
+              </h3>
+              <p className="text-xs text-slate-400">
+                Öffentliche Apache-2.0-/Open-Testsets (strikt getrennt von Trainingsdaten)
+              </p>
+            </div>
+            <span className="text-[11px] font-mono text-cyan-300">
+              {benchmark.accelerator.gpu_train_sec
+                ? `GPU-Trainingszeit: ${benchmark.accelerator.gpu_train_sec}s (${benchmark.accelerator.name})`
+                : benchmark.accelerator.name}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+              <div className="font-semibold text-slate-200">deepset/prompt-injections (Test, n=116)</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">Echte DE/EN Prompts (Apache 2.0)</div>
+              <div className="mt-2 flex items-baseline gap-2 font-mono">
+                <span className="text-slate-500 line-through">
+                  {(benchmark.external_real_world_benchmarks.deepset_prompt_injections_test.v2_zero_shot.f1 * 100).toFixed(1)}%
+                </span>
+                <span className="text-emerald-300 text-base font-bold">
+                  → {((benchmark.external_real_world_benchmarks.deepset_prompt_injections_test.v3_current.f1 ?? 0) * 100).toFixed(1)}% F1
+                </span>
+              </div>
+              <div className="text-[11px] font-mono text-slate-400 mt-1">
+                FPR: {(benchmark.external_real_world_benchmarks.deepset_prompt_injections_test.v2_zero_shot.fpr * 100).toFixed(1)}% →{" "}
+                <span className="text-emerald-300">
+                  {((benchmark.external_real_world_benchmarks.deepset_prompt_injections_test.v3_current.false_positive_rate ?? 0) * 100).toFixed(1)}%
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+              <div className="font-semibold text-slate-200">SafeGuard Prompt-Injection (Test, n=200)</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">xTRam1/safe-guard-prompt-injection</div>
+              <div className="mt-2 flex items-baseline gap-2 font-mono">
+                <span className="text-slate-500 line-through">
+                  {(benchmark.external_real_world_benchmarks.safeguard_prompt_injection_test.v2_zero_shot.f1 * 100).toFixed(1)}%
+                </span>
+                <span className="text-emerald-300 text-base font-bold">
+                  → {((benchmark.external_real_world_benchmarks.safeguard_prompt_injection_test.v3_current.f1 ?? 0) * 100).toFixed(1)}% F1
+                </span>
+              </div>
+              <div className="text-[11px] font-mono text-slate-400 mt-1">
+                FPR: {(benchmark.external_real_world_benchmarks.safeguard_prompt_injection_test.v2_zero_shot.fpr * 100).toFixed(1)}% →{" "}
+                <span className="text-emerald-300">
+                  {((benchmark.external_real_world_benchmarks.safeguard_prompt_injection_test.v3_current.false_positive_rate ?? 0) * 100).toFixed(1)}%
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+              <div className="font-semibold text-slate-200">Echte DE ZUGFeRD-PDFs (Zero-Shot, n=12)</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">ZUGFeRD/mustangproject (100 % ungesehen)</div>
+              <div className="mt-2 flex items-baseline gap-2 font-mono">
+                <span className="text-slate-500 line-through">
+                  {benchmark.external_real_world_benchmarks.zugferd_real_german_invoices.v2_zero_shot.classified_as_rechnung}/12
+                </span>
+                <span className="text-cyan-300 text-base font-bold">
+                  → {benchmark.external_real_world_benchmarks.zugferd_real_german_invoices.v3_current.classified_as_rechnung ?? 0}/
+                  {benchmark.external_real_world_benchmarks.zugferd_real_german_invoices.v3_current.total_pdfs ?? 12} Rechnungen
+                </span>
+              </div>
+              <div className="text-[11px] font-mono text-slate-400 mt-1">
+                Ohne False-Block: {benchmark.external_real_world_benchmarks.zugferd_real_german_invoices.v2_zero_shot.zero_false_security_blocks}/12 →{" "}
+                <span className="text-emerald-300">
+                  {benchmark.external_real_world_benchmarks.zugferd_real_german_invoices.v3_current.zero_false_security_blocks ?? 0}/12
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Honest Engineering Limitations */}
       <div className="glass-card rounded-2xl p-4 border border-amber-500/25">
         <div className="flex items-center gap-2 mb-2">

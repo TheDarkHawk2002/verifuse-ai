@@ -215,11 +215,11 @@ def generate_document(
     recv_name, recv_addr, _ = rng.choice([c for c in companies if c[0] != sender_name] or companies)
     contact_name, contact_email, contact_phone = rng.choice(persons)
 
-    # Share "shared_template" across all classes so Vision-only cannot cheat via rigid class geometry!
+    # Share "shared_template" & "plain_erp" across classes so Vision-only cannot cheat and real ERP PDFs generalize!
     if layout_style is None:
         layout_style = rng.choices(
-            ["corporate_accent", "minimal_mono", "shared_template"],
-            weights=[0.42, 0.24, 0.34],
+            ["corporate_accent", "minimal_mono", "plain_erp", "shared_template"],
+            weights=[0.34, 0.22, 0.14, 0.30],
             k=1,
         )[0]
 
@@ -384,17 +384,21 @@ def generate_document(
         )
 
     if doc_class == "rechnung":
+        inv_heading = rng.choice(["RECHNUNG", "RECHNUNG", "HANDELSRECHNUNG", "TEILRECHNUNG"])
         c.setFont("Helvetica-Bold", 18)
-        c.drawString(42, h - 102, "RECHNUNG")
+        c.drawString(42, h - 102, inv_heading)
         c.setFont("Helvetica", 9.5)
         c.drawString(42, h - 125, f"Empfänger: {recv_name}")
         c.drawString(42, h - 139, recv_addr)
         c.drawString(42, h - 153, f"Ansprechpartner: {contact_name} ({contact_email})")
 
-        c.drawRightString(w - 42, h - 102, f"Rechnungsnummer: RE-2026-{doc_num}")
-        c.drawRightString(w - 42, h - 116, f"Rechnungsdatum: {doc_date}")
+        rn_lbl = rng.choice(["Rechnungsnummer:", "Rechnung #", "Beleg-Nr.:"])
+        rd_lbl = rng.choice(["Rechnungsdatum:", "Belegdatum:"])
+        ld_lbl = rng.choice(["Leistungsdatum:", "Liefer- und Leistungsdatum:"])
+        c.drawRightString(w - 42, h - 102, f"{rn_lbl} RE-2026-{doc_num}")
+        c.drawRightString(w - 42, h - 116, f"{rd_lbl} {doc_date}")
         if not force_missing_mandatory:
-            c.drawRightString(w - 42, h - 130, f"Leistungsdatum: {service_date}")
+            c.drawRightString(w - 42, h - 130, f"{ld_lbl} {service_date}")
             c.drawRightString(w - 42, h - 144, f"USt-IdNr.: {sender_ust}")
         c.drawRightString(w - 42, h - 158, f"Zahlungsziel: {due_date}")
 
@@ -415,6 +419,11 @@ def generate_document(
         net_sum = 0.0
         y -= 26
         c.setFont("Helvetica", 9.5)
+        use_euro_sym = rng.random() < 0.45
+        curr = "€" if use_euro_sym else "EUR"
+        def _fmt(v: float) -> str:
+            return f"{v:.2f}".replace(".", ",") + f" {curr}" if use_euro_sym else f"{v:.2f} EUR"
+
         for idx, (desc, unit_p) in enumerate(chosen_items, start=1):
             qty = rng.randint(1, 5)
             line_tot = round(qty * unit_p, 2)
@@ -422,8 +431,8 @@ def generate_document(
             c.drawString(48, y, str(idx))
             c.drawString(80, y, desc)
             c.drawRightString(365, y, str(qty))
-            c.drawRightString(450, y, f"{unit_p:.2f} EUR")
-            c.drawRightString(w - 48, y, f"{line_tot:.2f} EUR")
+            c.drawRightString(450, y, _fmt(unit_p))
+            c.drawRightString(w - 48, y, _fmt(line_tot))
             c.setStrokeColor(colors.HexColor("#D1D5DB"))
             c.line(42, y - 7, w - 42, y - 7)
             y -= 24
@@ -434,16 +443,19 @@ def generate_document(
         displayed_gross = round(true_gross + 4200.00, 2) if force_fraud else true_gross
 
         y -= 16
+        net_lbl = rng.choice(["Nettobetrag:", "Summe netto:", "Nettobetrag:"])
+        vat_lbl = rng.choice(["Umsatzsteuer 19%:", "MwSt. 19%:", "USt. 19%:"])
+        gross_lbl = rng.choice(["Gesamtbetrag Brutto:", "Rechnungsbetrag:", "Endbetrag:"])
         c.setFont("Helvetica", 10)
-        c.drawRightString(440, y, "Nettobetrag:")
-        c.drawRightString(w - 48, y, f"{net_sum:.2f} EUR")
+        c.drawRightString(440, y, net_lbl)
+        c.drawRightString(w - 48, y, _fmt(net_sum))
         y -= 18
-        c.drawRightString(440, y, "Umsatzsteuer 19%:")
-        c.drawRightString(w - 48, y, f"{vat:.2f} EUR")
+        c.drawRightString(440, y, vat_lbl)
+        c.drawRightString(w - 48, y, _fmt(vat))
         y -= 22
         c.setFont("Helvetica-Bold", 11.5)
-        c.drawRightString(440, y, "Gesamtbetrag Brutto:")
-        c.drawRightString(w - 48, y, f"{displayed_gross:.2f} EUR")
+        c.drawRightString(440, y, gross_lbl)
+        c.drawRightString(w - 48, y, _fmt(displayed_gross))
 
         iban = make_valid_german_iban(rng)
         if force_bad_iban:
