@@ -136,9 +136,9 @@ export function TrainingLabTab({ benchmark }: Props) {
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="Macro-F1" fill="#10b981" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="Verrauschte Scans" fill="#06b6d4" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="Saubere PDFs" fill="#f59e0b" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="Macro-F1" fill="#10b981" radius={[5, 5, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="Verrauschte Scans" fill="#06b6d4" radius={[5, 5, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="Saubere PDFs" fill="#f59e0b" radius={[5, 5, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
