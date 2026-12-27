@@ -1,0 +1,18 @@
+[project]
+name = "verifuse-ai-backend"
+version = "1.0.0"
+description = "VeriFuse AI — Multimodal Document Intelligence, Self-Training & Agentic Compliance Harness"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+ignore = ["E501", "B008"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

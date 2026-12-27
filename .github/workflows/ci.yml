@@ -1,0 +1,52 @@
+name: VeriFuse AI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend-lint-tests-and-redteam-eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install PyTorch CPU & backend dependencies
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 torchvision==0.19.1
+          pip install -r requirements.txt
+      - name: Lint with Ruff
+        run: ruff check app tests
+      - name: Run Unit, API & 44-Case Red-Team Eval Quality Gates
+        run: python -m pytest tests -v
+
+  frontend-typecheck-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript typecheck & Vite build
+        run: npm run build
+
+  containers-and-k8s-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate docker-compose.yml
+        run: docker compose config -q
+      - name: Validate Kubernetes YAML manifests
+        run: |
+          pip install pyyaml
+          python3 -c "import glob, yaml; [list(yaml.safe_load_all(open(f))) for f in glob.glob('k8s/*.yaml')]; print('K8s YAML OK')"

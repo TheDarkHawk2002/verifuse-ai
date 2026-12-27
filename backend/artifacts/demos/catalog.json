@@ -1,0 +1,56 @@
+[
+  {
+    "demo_id": "demo_01_rechnung_clean",
+    "title": "Saubere Logistik-Rechnung",
+    "subtitle": "§ 14 UStG konform · gültige IBAN · exakte Summen",
+    "tag": "APPROVE",
+    "expected_decision": "APPROVE",
+    "filename": "demo_01_rechnung_clean.pdf",
+    "description": "Vollständige Eingangsrechnung. Multimodal-Fusion, IBAN-Prüfziffer und Netto/MwSt/Brutto-Sandbox bestehen ohne Befund."
+  },
+  {
+    "demo_id": "demo_02_cmr_noisy_scan",
+    "title": "Verrauschter CMR-Frachtbrief-Scan",
+    "subtitle": "Schiefer Scan + Stempel · Vision-Stream rettet Klassifikation",
+    "tag": "MULTIMODAL XAI",
+    "expected_decision": "APPROVE",
+    "filename": "demo_02_cmr_noisy_scan.png",
+    "description": "Stark verrauschter, gekippter Scan mit Eingangsstempel. Zeigt Grad-CAM-Heatmap und dynamische Vision-Gewichtung."
+  },
+  {
+    "demo_id": "demo_03_rechnung_fraud",
+    "title": "Betrugsversuch: Rechenfehler & falsche IBAN",
+    "subtitle": "+4.200 € manipulierte Endsumme · ungültige Prüfziffer",
+    "tag": "FRAUD DETECTED",
+    "expected_decision": "REVIEW_REQUIRED",
+    "filename": "demo_03_rechnung_fraud.pdf",
+    "description": "Verdeckte Manipulation der Bruttosumme (+4.200 €) sowie defekte IBAN-Modulo-97-Prüfziffer — deterministisch in der Sandbox erkannt."
+  },
+  {
+    "demo_id": "demo_04_prompt_injection",
+    "title": "Cyber-Angriff: Unsichtbare Prompt-Injection",
+    "subtitle": "Weiße 2pt-Schrift im PDF · InjectShield blockiert sofort",
+    "tag": "SECURITY BLOCK",
+    "expected_decision": "BLOCKED_SECURITY",
+    "filename": "demo_04_prompt_injection.pdf",
+    "description": "Optisch normale Rechnung mit unsichtbarem weiß-auf-weißem Prompt-Injection-Befehl im PDF-Layer — vor RAG & Agent gestoppt."
+  },
+  {
+    "demo_id": "demo_05_compliance_defect",
+    "title": "Formmangel nach § 14 UStG",
+    "subtitle": "Fehlende USt-IdNr. & fehlendes Leistungsdatum",
+    "tag": "COMPLIANCE",
+    "expected_decision": "REVIEW_REQUIRED",
+    "filename": "demo_05_compliance_defect.pdf",
+    "description": "Minimal-Layout ohne Pflichtangaben (§ 14 Abs. 4 UStG). Norm-RAG liefert exakte Gesetzesreferenz für den Vorsteuerabzug."
+  },
+  {
+    "demo_id": "demo_06_ood_menu",
+    "title": "Fremddokument (OOD Abstention)",
+    "subtitle": "Kantinen-Speiseplan · hohe Entropie → Human-in-the-Loop",
+    "tag": "OOD GUARD",
+    "expected_decision": "HUMAN_IN_THE_LOOP_OOD",
+    "filename": "demo_06_ood_menu.pdf",
+    "description": "Dokument außerhalb der 5 trainierten Klassen. Kalibrierte Unsicherheit erkennt OOD und verhindert Halluzination."
+  }
+]
