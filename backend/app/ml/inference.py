@@ -10,7 +10,7 @@ from PIL import Image
 
 from app.config import settings
 from app.ml.gradcam import generate_gradcam_overlay_base64
-from app.ml.inject_shield import InjectShieldNet, detect_pattern_hits
+from app.ml.inject_shield import InjectShieldNet, detect_pattern_hits, normalize_for_shield
 from app.ml.multimodal_net import (
     GatedMultimodalDocNet,
     encode_layout_tokens,
@@ -80,13 +80,14 @@ def assess_injection(
     models = get_loaded_models()
     shield = models.shield_model
 
-    # Score multi-word lines + stealth lines + full document to catch hidden attack directives
-    candidate_lines = [b.text for b in bboxes if len(b.text.split()) >= 4]
+    # Score multi-word sentences (>=5 words) + stealth lines + full document (using de-obfuscated text!)
+    raw_candidates = [b.text for b in bboxes if len(b.text.split()) >= 5]
     if full_text.strip():
-        candidate_lines.append(full_text[:600])
+        raw_candidates.append(full_text[:700])
     for sf in stealth_findings:
         if sf.text.strip():
-            candidate_lines.append(sf.text)
+            raw_candidates.append(sf.text)
+    candidate_lines = [normalize_for_shield(line) for line in raw_candidates if line.strip()]
 
     neural_score = 0.0
     if candidate_lines and models.shield_vectorizer is not None:
@@ -97,18 +98,15 @@ def assess_injection(
     patterns = detect_pattern_hits(full_text)
     stealth_score = 0.0
     if stealth_findings:
-        # Hidden white-on-white / micro text in a business PDF is a strong security indicator;
-        # combined with adversarial language it triggers an immediate block.
-        stealth_score = 0.94 if (patterns or neural_score >= 0.45) else 0.65
+        stealth_score = 0.94 if (patterns or neural_score >= 0.45) else 0.72
 
     pattern_boost = 0.90 if patterns else 0.0
     if stealth_findings or patterns:
         risk_score = min(1.0, max(stealth_score, 0.50 * neural_score + 0.50 * pattern_boost))
         blocked = bool(risk_score >= settings.injection_block_threshold)
     else:
-        # Pure neural trigger without stealth/pattern corroboration requires high calibrated certainty
-        risk_score = min(1.0, neural_score * 0.75)
-        blocked = bool(neural_score >= 0.88)
+        risk_score = min(1.0, neural_score * 0.85)
+        blocked = bool(neural_score >= 0.82)
 
     sanitized_lines = [b.text for b in bboxes if not b.is_stealth and not detect_pattern_hits(b.text)]
     return InjectionAssessment(

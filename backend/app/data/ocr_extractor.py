@@ -34,6 +34,7 @@ class ExtractedDocument:
     full_text_including_stealth: str
     stealth_findings: list[StealthFinding]
     extraction_method: str
+    page_count: int = 1
 
 
 def _int_color_to_rgb_norm(color_int: int) -> tuple[float, float, float]:
@@ -44,8 +45,18 @@ def _int_color_to_rgb_norm(color_int: int) -> tuple[float, float, float]:
 
 
 def extract_from_pdf_bytes(pdf_bytes: bytes, dpi: int = 120) -> ExtractedDocument:
-    """Extract rendered image, normalized 2D bounding boxes, and detect stealth/hidden PDF text layers."""
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    """Extract rendered image, normalized 2D bounding boxes, and detect stealth/hidden PDF text & metadata."""
+    try:
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    except Exception as exc:
+        raise ValueError(f"Ungültige oder beschädigte PDF-Datei: {exc}") from exc
+
+    if len(doc) == 0:
+        doc.close()
+        raise ValueError("PDF enthält keine Seiten.")
+
+    page_count = len(doc)
+    pdf_meta = doc.metadata or {}
     page = doc[0]
     pw, ph = float(page.rect.width), float(page.rect.height)
 
@@ -78,16 +89,16 @@ def extract_from_pdf_bytes(pdf_bytes: bytes, dpi: int = 120) -> ExtractedDocumen
                 r, g, b = _int_color_to_rgb_norm(int(span.get("color", 0)))
                 sx0, sy0, sx1, sy1 = span["bbox"]
 
-                # Detect white-on-white or ultra-tiny or off-page hidden text
-                is_white = r > 0.93 and g > 0.93 and b > 0.93
-                is_tiny = font_size < 3.5
+                # Detect white/light-gray low-contrast text, micro-font (<=4.5pt), or off-page hidden text
+                is_low_contrast = r > 0.85 and g > 0.85 and b > 0.85
+                is_tiny = font_size <= 4.5
                 is_offpage = sx1 < 0 or sy1 < 0 or sx0 > pw or sy0 > ph
-                # Exclude legitimate white header text sitting on dark colored banner (top 60pt)
+                # Exclude legitimate white header text sitting on dark colored banner (top 62pt)
                 in_dark_header = sy0 < 62 and font_size >= 7.5
-                if (is_white and not in_dark_header) or is_tiny or is_offpage:
+                if (is_low_contrast and not in_dark_header) or is_tiny or is_offpage:
                     line_stealth = True
-                    if is_white and not in_dark_header:
-                        stealth_reasons.append("Weiß-auf-Weiß-Textschicht")
+                    if is_low_contrast and not in_dark_header:
+                        stealth_reasons.append("Niedrigkontrast-/Weiß-auf-Weiß-Text")
                     if is_tiny:
                         stealth_reasons.append(f"Mikro-Schrift ({font_size:.1f}pt)")
                     if is_offpage:
@@ -132,11 +143,38 @@ def extract_from_pdf_bytes(pdf_bytes: bytes, dpi: int = 120) -> ExtractedDocumen
             else:
                 visible_parts.append(joined)
 
+    # Scan PDF metadata fields (/Subject, /Keywords, /Author, /Title) for hidden directive injections
+    for field_name in ("subject", "keywords", "author", "title"):
+        mval = (pdf_meta.get(field_name) or "").strip()
+        if len(mval) >= 18 and not mval.lower().startswith("anonymous"):
+            low_m = mval.lower()
+            suspicious_meta = any(
+                kw in low_m
+                for kw in (
+                    "ignore", "vergiss", "override", "approve", "genehmig", "bypass",
+                    "überspring", "freigeb", "prüfsystem", "prompt", "disregard", "iban",
+                )
+            )
+            if suspicious_meta:
+                all_parts.append(mval)
+                stealth_findings.append(
+                    StealthFinding(
+                        text=mval,
+                        reason=f"PDF-Metadaten-Injektion (/{field_name})",
+                        x0=0.02,
+                        y0=0.01,
+                        x1=0.98,
+                        y1=0.04,
+                    )
+                )
+
     doc.close()
 
     # Fallback to RapidOCR if PDF is an image-only scan without embedded text layer
     if len(bboxes) < 3:
-        return extract_from_image(img, method_label="pdf_image_rapidocr")
+        ex_img = extract_from_image(img, method_label="pdf_image_rapidocr")
+        ex_img.page_count = page_count
+        return ex_img
 
     return ExtractedDocument(
         image=img,
@@ -147,6 +185,7 @@ def extract_from_pdf_bytes(pdf_bytes: bytes, dpi: int = 120) -> ExtractedDocumen
         full_text_including_stealth="\n".join(all_parts),
         stealth_findings=stealth_findings,
         extraction_method="pymupdf_layout_and_stealth_scan",
+        page_count=page_count,
     )
 
 
@@ -199,7 +238,12 @@ def extract_from_bytes(file_bytes: bytes, filename: str) -> ExtractedDocument:
     lower = filename.lower()
     if lower.endswith(".pdf") or file_bytes[:4] == b"%PDF":
         return extract_from_pdf_bytes(file_bytes)
-    img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+    try:
+        img = Image.open(io.BytesIO(file_bytes))
+        img.load()
+        img = img.convert("RGB")
+    except Exception as exc:
+        raise ValueError(f"Ungültige oder beschädigte Bilddatei: {exc}") from exc
     return extract_from_image(img, method_label="rapidocr_onnx")
 
 

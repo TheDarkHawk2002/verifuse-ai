@@ -237,6 +237,8 @@ def run_verifuse_workflow(extracted: ExtractedDocument, document_name: str) -> A
     total_ms = round((time.perf_counter() - t_total) * 1000.0, 2)
     return AnalysisResponse(
         document_name=document_name,
+        page_count=extracted.page_count,
+        execution_mode="100 % lokal · DSGVO-offline",
         decision=decision,
         decision_headline=headline,
         processing_ms=total_ms,

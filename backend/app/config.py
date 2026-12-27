@@ -23,9 +23,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
 
-    # Calibrated decision thresholds
-    ood_confidence_threshold: float = 0.62
-    ood_entropy_threshold: float = 1.05
+    # Calibrated decision thresholds (tuned for label_smoothing=0.08 + temperature scaling; max_ent=ln(5)=1.61)
+    ood_confidence_threshold: float = 0.52
+    ood_entropy_threshold: float = 1.25
     injection_block_threshold: float = 0.55
 
     model_config = SettingsConfigDict(env_prefix="VERIFUSE_", extra="ignore")

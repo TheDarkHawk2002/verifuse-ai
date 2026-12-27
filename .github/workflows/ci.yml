@@ -22,7 +22,7 @@ jobs:
           pip install -r requirements.txt
       - name: Lint with Ruff
         run: ruff check app tests
-      - name: Run Unit, API & 44-Case Red-Team Eval Quality Gates
+      - name: Run Unit, API & 60-Case Red-Team Eval Quality Gates
         run: python -m pytest tests -v
 
   frontend-typecheck-and-build:

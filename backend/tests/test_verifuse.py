@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import random
+
 from fastapi.testclient import TestClient
 
 from app.agent.pii_redactor import redact_pii
 from app.agent.rag import get_norm_rag
-from app.agent.sandbox import verify_iban_mod97
+from app.agent.sandbox import parse_euro_amount, verify_iban_mod97
 from app.data.doc_generator import corrupt_iban, make_valid_german_iban
 from app.eval.harness import run_eval_and_redteam_suite
 from app.main import app
@@ -12,14 +14,19 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_iban_mod97_deterministic():
-    import random
-
+def test_iban_mod97_and_currency_parsing_deterministic():
     rng = random.Random(7)
     for _ in range(20):
         valid = make_valid_german_iban(rng)
         assert verify_iban_mod97(valid) is True
         assert verify_iban_mod97(corrupt_iban(valid)) is False
+    # EU SEPA IBAN support
+    assert verify_iban_mod97("AT61 1904 3002 3457 3201") is True
+    assert verify_iban_mod97("AT99 1904 3002 3457 3201") is False
+    # German & English currency strings
+    assert parse_euro_amount("1.250,50") == 1250.50
+    assert parse_euro_amount("1,250.50") == 1250.50
+    assert parse_euro_amount("465,50") == 465.50
 
 
 def test_pii_redactor_masks_sensitive_fields():
@@ -40,7 +47,7 @@ def test_hybrid_rag_retrieves_ustg_and_owasp():
     assert any("OWASP" in c.chunk_id for c in sec)
 
 
-def test_api_health_and_demos():
+def test_api_health_demos_and_corrupted_uploads():
     r = client.get("/api/health")
     assert r.status_code == 200
     body = r.json()
@@ -52,6 +59,19 @@ def test_api_health_and_demos():
     assert demos.status_code == 200
     assert len(demos.json()) == 6
 
+    # Corrupted PDF & PNG must return clean HTTP 422 (never HTTP 500)
+    r_bad_pdf = client.post(
+        "/api/analyze/upload",
+        files={"file": ("corrupt.pdf", b"%PDF-1.4 BROKEN_STREAM", "application/pdf")},
+    )
+    assert r_bad_pdf.status_code == 422
+
+    r_bad_png = client.post(
+        "/api/analyze/upload",
+        files={"file": ("broken.png", b"\x89PNG\r\n\x1a\nTRUNCATED", "image/png")},
+    )
+    assert r_bad_png.status_code == 422
+
 
 def test_api_analyze_showcase_scenarios():
     # 1. Clean invoice -> APPROVE
@@ -61,6 +81,7 @@ def test_api_analyze_showcase_scenarios():
     assert d1["decision"] == "APPROVE"
     assert d1["fusion"]["predicted_class"] == "rechnung"
     assert d1["grounding_rate"] == 1.0
+    assert d1["page_count"] == 1
     assert len(d1["gradcam_overlay_base64"]) > 100
 
     # 2. Fraud invoice -> REVIEW_REQUIRED with arithmetic + iban fails
@@ -90,5 +111,5 @@ def test_api_analyze_showcase_scenarios():
 
 def test_eval_and_redteam_ci_quality_gates():
     report = run_eval_and_redteam_suite(save_report=True)
-    assert report.total_cases == 44
+    assert report.total_cases == 60
     assert report.all_gates_passed is True, f"Eval gates failed: {report.gates}"

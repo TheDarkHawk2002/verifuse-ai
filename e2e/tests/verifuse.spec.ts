@@ -35,10 +35,10 @@ test("VeriFuse AI end-to-end showcase flows + portfolio screenshots", async ({ p
   await page.waitForTimeout(900);
   await page.screenshot({ path: path.join(SHOTS_DIR, "03_training_ablation_lab.png"), fullPage: false });
 
-  // 6. Switch to Eval & Red-Team -> All CI Gates Green + 44 cases
+  // 6. Switch to Eval & Red-Team -> All CI Gates Green + 60 cases
   await page.getByRole("button", { name: /Eval & Red-Team/i }).click();
   await expect(page.getByText("ALLE CI-GATES GRÜN")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText(/44 Test- & Red-Team-Fälle/i)).toBeVisible();
+  await expect(page.getByText(/60 Test- & Red-Team-Fälle/i)).toBeVisible();
   await page.waitForTimeout(350);
   await page.screenshot({ path: path.join(SHOTS_DIR, "04_eval_redteam_harness.png"), fullPage: false });
 });

@@ -134,9 +134,17 @@ def _train_model_epochs(
             out = model(img, tid, crd, qual, modality_mode=modality_mode)
             loss_main = (F.cross_entropy(out.fused_logits, y, reduction="none", label_smoothing=0.08) * sw).mean()
             if modality_mode == "fusion":
-                loss_v = (F.cross_entropy(out.vision_logits, y, reduction="none", label_smoothing=0.08) * sw).mean()
-                loss_t = (F.cross_entropy(out.text_logits, y, reduction="none", label_smoothing=0.08) * sw).mean()
-                loss = loss_main + 0.35 * loss_v + 0.35 * loss_t
+                ce_v_vec = F.cross_entropy(out.vision_logits, y, reduction="none", label_smoothing=0.08)
+                ce_t_vec = F.cross_entropy(out.text_logits, y, reduction="none", label_smoothing=0.08)
+                # Reliability-supervised gate target: trust whichever modality has lower per-doc error + OCR quality signal!
+                with torch.no_grad():
+                    ocr_clean_bonus = (qual[:, 1] - 1.5 * qual[:, 2]).clamp(-0.6, 0.8)
+                    score_v = -1.6 * ce_v_vec.detach() - 0.35 * ocr_clean_bonus
+                    score_t = -1.6 * ce_t_vec.detach() + 0.55 * ocr_clean_bonus
+                    target_gate = torch.softmax(torch.stack([score_v, score_t], dim=-1), dim=-1)
+                gate_log_probs = F.log_softmax(out.gate_logits, dim=-1)
+                loss_gate = -(target_gate * gate_log_probs).sum(dim=-1).mean()
+                loss = loss_main + 0.50 * (ce_v_vec * sw).mean() + 0.50 * (ce_t_vec * sw).mean() + 0.45 * loss_gate
             else:
                 loss = loss_main
             loss.backward()
@@ -387,15 +395,15 @@ def run_full_training_pipeline() -> dict[str, Any]:
     ablation_results.append(m_vis)
 
     # Variant 2: Text+2D-Layout-Only Baseline (on core + synth)
-    _, m_txt = _run_variant("Text+2D-Layout Baseline", train_plus_synth, "text_only", epochs=14, lr=2.2e-3)
+    _, m_txt = _run_variant("Text+2D-Layout Baseline", train_plus_synth, "text_only", epochs=18, lr=2.5e-3)
     ablation_results.append(m_txt)
 
     # Variant 3: Multimodal Fusion — Supervised Core Only (before synthetic hard-cases!)
-    _, m_sup = _run_variant("Multimodal Fusion (Core Only)", train_core, "fusion", epochs=14, lr=1.8e-3)
+    _, m_sup = _run_variant("Multimodal Fusion (Core Only)", train_core, "fusion", epochs=16, lr=1.8e-3)
     ablation_results.append(m_sup)
 
     # Variant 4: Multimodal Fusion + Synthetic Hard-Case Augmentation
-    model_synth, m_synth = _run_variant("Multimodal + Synthetic Hard-Cases", train_plus_synth, "fusion", epochs=16, lr=1.8e-3)
+    model_synth, m_synth = _run_variant("Multimodal + Synthetic Hard-Cases", train_plus_synth, "fusion", epochs=20, lr=1.8e-3)
     ablation_results.append(m_synth)
 
     # Variant 5: Confidence-Gated Self-Training (Pseudo-Labeling on unlabeled noisy scans!)

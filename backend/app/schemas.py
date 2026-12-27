@@ -125,6 +125,8 @@ class WorkflowTraceStep(BaseModel):
 
 class AnalysisResponse(BaseModel):
     document_name: str
+    page_count: int = 1
+    execution_mode: str = "100 % lokal · DSGVO-offline"
     decision: Literal["APPROVE", "REVIEW_REQUIRED", "BLOCKED_SECURITY", "HUMAN_IN_THE_LOOP_OOD"]
     decision_headline: str
     processing_ms: float

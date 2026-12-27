@@ -100,6 +100,8 @@ export interface WorkflowTraceStep {
 
 export interface AnalysisResponse {
   document_name: string;
+  page_count: number;
+  execution_mode: string;
   decision: "APPROVE" | "REVIEW_REQUIRED" | "BLOCKED_SECURITY" | "HUMAN_IN_THE_LOOP_OOD";
   decision_headline: string;
   processing_ms: number;

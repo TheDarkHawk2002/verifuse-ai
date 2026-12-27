@@ -89,7 +89,10 @@ async def analyze_upload(file: UploadFile = File(...)) -> AnalysisResponse:
     data = await file.read()
     if len(data) == 0 or len(data) > 12 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File must be between 1 byte and 12 MB.")
-    extracted = extract_from_bytes(data, filename)
+    try:
+        extracted = extract_from_bytes(data, filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return run_verifuse_workflow(extracted, filename)
 
 

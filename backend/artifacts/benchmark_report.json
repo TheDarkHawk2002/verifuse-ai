@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-27T22:58:36.939700+00:00",
+  "generated_at": "2026-12-27T23:26:23.601951+00:00",
   "accelerator": {
     "backend": "directml",
     "name": "AMD Radeon RX 6600"
   },
-  "training_duration_sec": 129.89,
+  "training_duration_sec": 156.15,
   "classes": [
     "rechnung",
     "frachtbrief",
@@ -16,7 +16,7 @@
     "train_core_docs": 130,
     "train_synthetic_hard_docs": 120,
     "unlabeled_pool_docs": 140,
-    "self_training_accepted_pseudo_labels": 94,
+    "self_training_accepted_pseudo_labels": 86,
     "self_training_pseudo_label_precision": 1.0,
     "validation_docs": 70,
     "held_out_test_docs": 110,
@@ -27,236 +27,20 @@
     {
       "variant": "Vision-Only Baseline (CNN)",
       "modality_mode": "vision_only",
-      "macro_f1": 0.8642,
-      "accuracy": 0.8636,
-      "clean_f1": 0.886,
-      "noisy_scan_f1": 0.863,
-      "ece_before_calibration": 0.1035,
-      "ece_after_calibration": 0.1125,
+      "macro_f1": 0.9459,
+      "accuracy": 0.9455,
+      "clean_f1": 0.9802,
+      "noisy_scan_f1": 0.9259,
+      "ece_before_calibration": 0.1129,
+      "ece_after_calibration": 0.1543,
       "temperature": 1.0,
-      "ood_abstention_rate": 0.8,
+      "ood_abstention_rate": 0.9,
       "avg_vision_weight_clean": 1.0,
       "avg_vision_weight_noisy": 1.0,
       "avg_text_weight_clean": 0.0,
       "avg_text_weight_noisy": 0.0,
       "confusion_matrix": [
         [
-          18,
-          4,
-          0,
-          0,
-          0
-        ],
-        [
-          1,
-          20,
-          0,
-          1,
-          0
-        ],
-        [
-          0,
-          3,
-          16,
-          0,
-          3
-        ],
-        [
-          0,
-          0,
-          0,
-          19,
-          3
-        ],
-        [
-          0,
-          0,
-          0,
-          0,
-          22
-        ]
-      ],
-      "inference_ms_per_doc": 0.38
-    },
-    {
-      "variant": "Text+2D-Layout Baseline",
-      "modality_mode": "text_only",
-      "macro_f1": 0.7047,
-      "accuracy": 0.7091,
-      "clean_f1": 0.7458,
-      "noisy_scan_f1": 0.6875,
-      "ece_before_calibration": 0.1461,
-      "ece_after_calibration": 0.121,
-      "temperature": 1.15,
-      "ood_abstention_rate": 0.95,
-      "avg_vision_weight_clean": 0.0,
-      "avg_vision_weight_noisy": 0.0,
-      "avg_text_weight_clean": 1.0,
-      "avg_text_weight_noisy": 1.0,
-      "confusion_matrix": [
-        [
-          17,
-          2,
-          0,
-          3,
-          0
-        ],
-        [
-          0,
-          21,
-          0,
-          1,
-          0
-        ],
-        [
-          5,
-          0,
-          17,
-          0,
-          0
-        ],
-        [
-          3,
-          3,
-          0,
-          13,
-          3
-        ],
-        [
-          4,
-          7,
-          0,
-          1,
-          10
-        ]
-      ],
-      "inference_ms_per_doc": 0.34
-    },
-    {
-      "variant": "Multimodal Fusion (Core Only)",
-      "modality_mode": "fusion",
-      "macro_f1": 0.8012,
-      "accuracy": 0.8,
-      "clean_f1": 0.8311,
-      "noisy_scan_f1": 0.7616,
-      "ece_before_calibration": 0.1074,
-      "ece_after_calibration": 0.0862,
-      "temperature": 1.0,
-      "ood_abstention_rate": 1.0,
-      "avg_vision_weight_clean": 0.636,
-      "avg_vision_weight_noisy": 0.577,
-      "avg_text_weight_clean": 0.364,
-      "avg_text_weight_noisy": 0.423,
-      "confusion_matrix": [
-        [
-          18,
-          0,
-          4,
-          0,
-          0
-        ],
-        [
-          6,
-          14,
-          1,
-          1,
-          0
-        ],
-        [
-          0,
-          1,
-          19,
-          0,
-          2
-        ],
-        [
-          0,
-          0,
-          1,
-          21,
-          0
-        ],
-        [
-          5,
-          1,
-          0,
-          0,
-          16
-        ]
-      ],
-      "inference_ms_per_doc": 0.37
-    },
-    {
-      "variant": "Multimodal + Synthetic Hard-Cases",
-      "modality_mode": "fusion",
-      "macro_f1": 0.9453,
-      "accuracy": 0.9455,
-      "clean_f1": 0.958,
-      "noisy_scan_f1": 0.9371,
-      "ece_before_calibration": 0.0937,
-      "ece_after_calibration": 0.0951,
-      "temperature": 1.0,
-      "ood_abstention_rate": 1.0,
-      "avg_vision_weight_clean": 0.98,
-      "avg_vision_weight_noisy": 0.99,
-      "avg_text_weight_clean": 0.02,
-      "avg_text_weight_noisy": 0.01,
-      "confusion_matrix": [
-        [
-          22,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
-          2,
-          19,
-          0,
-          1,
-          0
-        ],
-        [
-          1,
-          0,
-          21,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          2,
-          20,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          0,
-          22
-        ]
-      ],
-      "inference_ms_per_doc": 0.36
-    },
-    {
-      "variant": "Multimodal + Synth + Self-Training",
-      "modality_mode": "fusion",
-      "macro_f1": 0.9547,
-      "accuracy": 0.9545,
-      "clean_f1": 0.9802,
-      "noisy_scan_f1": 0.9382,
-      "ece_before_calibration": 0.1152,
-      "ece_after_calibration": 0.0986,
-      "temperature": 1.0,
-      "ood_abstention_rate": 1.0,
-      "avg_vision_weight_clean": 0.946,
-      "avg_vision_weight_noisy": 0.964,
-      "avg_text_weight_clean": 0.054,
-      "avg_text_weight_noisy": 0.036,
-      "confusion_matrix": [
-        [
           22,
           0,
           0,
@@ -265,9 +49,9 @@
         ],
         [
           1,
-          20,
+          21,
           0,
-          1,
+          0,
           0
         ],
         [
@@ -278,10 +62,10 @@
           0
         ],
         [
-          0,
+          2,
           0,
           1,
-          21,
+          19,
           0
         ],
         [
@@ -292,24 +76,240 @@
           21
         ]
       ],
-      "inference_ms_per_doc": 0.35
+      "inference_ms_per_doc": 1.1
+    },
+    {
+      "variant": "Text+2D-Layout Baseline",
+      "modality_mode": "text_only",
+      "macro_f1": 0.898,
+      "accuracy": 0.9,
+      "clean_f1": 0.9808,
+      "noisy_scan_f1": 0.8351,
+      "ece_before_calibration": 0.0939,
+      "ece_after_calibration": 0.1257,
+      "temperature": 1.0,
+      "ood_abstention_rate": 0.7,
+      "avg_vision_weight_clean": 0.0,
+      "avg_vision_weight_noisy": 0.0,
+      "avg_text_weight_clean": 1.0,
+      "avg_text_weight_noisy": 1.0,
+      "confusion_matrix": [
+        [
+          21,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          16,
+          2,
+          2,
+          0
+        ],
+        [
+          1,
+          0,
+          21,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          21,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          1,
+          20
+        ]
+      ],
+      "inference_ms_per_doc": 0.88
+    },
+    {
+      "variant": "Multimodal Fusion (Core Only)",
+      "modality_mode": "fusion",
+      "macro_f1": 0.8974,
+      "accuracy": 0.9,
+      "clean_f1": 0.9279,
+      "noisy_scan_f1": 0.8716,
+      "ece_before_calibration": 0.1666,
+      "ece_after_calibration": 0.164,
+      "temperature": 1.0,
+      "ood_abstention_rate": 0.7,
+      "avg_vision_weight_clean": 0.332,
+      "avg_vision_weight_noisy": 0.279,
+      "avg_text_weight_clean": 0.668,
+      "avg_text_weight_noisy": 0.721,
+      "confusion_matrix": [
+        [
+          22,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          15,
+          0,
+          1,
+          5
+        ],
+        [
+          0,
+          0,
+          22,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          21,
+          0
+        ],
+        [
+          2,
+          0,
+          0,
+          1,
+          19
+        ]
+      ],
+      "inference_ms_per_doc": 0.97
+    },
+    {
+      "variant": "Multimodal + Synthetic Hard-Cases",
+      "modality_mode": "fusion",
+      "macro_f1": 0.964,
+      "accuracy": 0.9636,
+      "clean_f1": 1.0,
+      "noisy_scan_f1": 0.9375,
+      "ece_before_calibration": 0.1471,
+      "ece_after_calibration": 0.124,
+      "temperature": 1.0,
+      "ood_abstention_rate": 0.9,
+      "avg_vision_weight_clean": 0.299,
+      "avg_vision_weight_noisy": 0.305,
+      "avg_text_weight_clean": 0.701,
+      "avg_text_weight_noisy": 0.695,
+      "confusion_matrix": [
+        [
+          20,
+          0,
+          0,
+          1,
+          1
+        ],
+        [
+          0,
+          22,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          21,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          22,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          21
+        ]
+      ],
+      "inference_ms_per_doc": 0.98
+    },
+    {
+      "variant": "Multimodal + Synth + Self-Training",
+      "modality_mode": "fusion",
+      "macro_f1": 0.9727,
+      "accuracy": 0.9727,
+      "clean_f1": 1.0,
+      "noisy_scan_f1": 0.9551,
+      "ece_before_calibration": 0.1221,
+      "ece_after_calibration": 0.1031,
+      "temperature": 1.0,
+      "ood_abstention_rate": 1.0,
+      "avg_vision_weight_clean": 0.319,
+      "avg_vision_weight_noisy": 0.388,
+      "avg_text_weight_clean": 0.681,
+      "avg_text_weight_noisy": 0.612,
+      "confusion_matrix": [
+        [
+          22,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          21,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          22,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          20,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          22
+        ]
+      ],
+      "inference_ms_per_doc": 1.05
     }
   ],
   "production_model": {
     "variant": "Multimodal + Synth + Self-Training",
     "modality_mode": "fusion",
-    "macro_f1": 0.9547,
-    "accuracy": 0.9545,
-    "clean_f1": 0.9802,
-    "noisy_scan_f1": 0.9382,
-    "ece_before_calibration": 0.1152,
-    "ece_after_calibration": 0.0986,
+    "macro_f1": 0.9727,
+    "accuracy": 0.9727,
+    "clean_f1": 1.0,
+    "noisy_scan_f1": 0.9551,
+    "ece_before_calibration": 0.1221,
+    "ece_after_calibration": 0.1031,
     "temperature": 1.0,
     "ood_abstention_rate": 1.0,
-    "avg_vision_weight_clean": 0.946,
-    "avg_vision_weight_noisy": 0.964,
-    "avg_text_weight_clean": 0.054,
-    "avg_text_weight_noisy": 0.036,
+    "avg_vision_weight_clean": 0.319,
+    "avg_vision_weight_noisy": 0.388,
+    "avg_text_weight_clean": 0.681,
+    "avg_text_weight_noisy": 0.612,
     "confusion_matrix": [
       [
         22,
@@ -320,41 +320,41 @@
       ],
       [
         1,
+        21,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        22,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
         20,
-        0,
-        1,
-        0
-      ],
-      [
-        1,
-        0,
-        21,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        1,
-        21,
-        0
+        2
       ],
       [
         0,
         0,
         0,
-        1,
-        21
+        0,
+        22
       ]
     ],
-    "inference_ms_per_doc": 0.35
+    "inference_ms_per_doc": 1.05
   },
   "inject_shield": {
-    "train_samples": 920,
-    "test_samples": 220,
-    "f1": 0.9041,
+    "train_samples": 1080,
+    "test_samples": 250,
+    "f1": 0.9744,
     "precision": 1.0,
-    "recall": 0.825,
+    "recall": 0.95,
     "false_positive_rate": 0.0
   },
   "honest_limitations": [

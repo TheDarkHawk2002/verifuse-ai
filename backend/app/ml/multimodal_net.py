@@ -15,8 +15,8 @@ from app.schemas import DOC_CLASSES, BBoxItem
 
 IMG_WIDTH = 160
 IMG_HEIGHT = 224
-MAX_TOKENS = 96
-VOCAB_SIZE = 2048
+MAX_TOKENS = 144
+VOCAB_SIZE = 4096
 TOKEN_RE = re.compile(r"[a-zA-ZäöüÄÖÜß0-9§€%]+")
 
 
@@ -31,7 +31,6 @@ def preprocess_image_tensor(img: Image.Image) -> torch.Tensor:
     """Convert PIL RGB image into normalized [3, H, W] float32 tensor."""
     resized = img.convert("RGB").resize((IMG_WIDTH, IMG_HEIGHT), Image.BILINEAR)
     arr = np.asarray(resized, dtype=np.float32) / 255.0
-    # Normalize around document-paper mean/std
     arr = (arr - 0.85) / 0.25
     return torch.from_numpy(arr).permute(2, 0, 1).contiguous()
 
@@ -55,7 +54,7 @@ def encode_layout_tokens(
         h = max(0.0, bb.y1 - bb.y0)
         words = TOKEN_RE.findall(bb.text)
         confs.append(bb.confidence)
-        for word in words:
+        for wi, word in enumerate(words):
             total_words += 1
             if any(ch in word for ch in ("#", "?", "*")):
                 garbled_count += 1
@@ -64,10 +63,13 @@ def encode_layout_tokens(
             token_ids[idx] = hash_token(word)
             coords[idx] = [bb.x0, bb.y0, bb.x1, bb.y1, w, h]
             idx += 1
-            # Add character 4-gram for morphologically rich German compound words (e.g. Frachtbrief, Umsatzsteuer)
             lw = word.lower()
             if len(lw) >= 6 and idx < max_tokens:
                 token_ids[idx] = hash_token("g4:" + lw[:4])
+                coords[idx] = [bb.x0, bb.y0, bb.x1, bb.y1, w, h]
+                idx += 1
+            if wi + 1 < len(words) and idx < max_tokens:
+                token_ids[idx] = hash_token(f"bg:{lw}_{words[wi + 1].lower()}")
                 coords[idx] = [bb.x0, bb.y0, bb.x1, bb.y1, w, h]
                 idx += 1
         if idx >= max_tokens:
@@ -138,7 +140,7 @@ class VisionStream(nn.Module):
 
 
 class LayoutTextStream(nn.Module):
-    """LayoutLM-inspired 2D-BBox + Token Multi-Scale 1D-CNN with Attention Pooling."""
+    """LayoutLM-inspired 2D-BBox + Token Multi-Scale 1D-CNN with Attention + Mean Pooling."""
 
     def __init__(self, vocab_size: int = VOCAB_SIZE, embed_dim: int = 128) -> None:
         super().__init__()
@@ -152,26 +154,29 @@ class LayoutTextStream(nn.Module):
         self.conv_k3 = nn.Conv1d(128, 64, kernel_size=3, padding=1)
         self.norm = nn.LayerNorm(embed_dim)
         self.attn_score = nn.Linear(embed_dim, 1)
-        self.dropout = nn.Dropout(0.20)
+        self.proj = nn.Sequential(
+            nn.Linear(embed_dim * 2, embed_dim),
+            nn.LayerNorm(embed_dim),
+            nn.GELU(),
+            nn.Dropout(0.20),
+        )
 
     def forward(self, token_ids: torch.Tensor, coords: torch.Tensor) -> torch.Tensor:
         mask = (token_ids != 0).float()  # [B, L]
         t_emb = self.token_emb(token_ids)
         b_emb = self.bbox_proj(coords)
         h = torch.cat([t_emb, b_emb], dim=-1)  # [B, L, 128]
-        h_t = h.transpose(1, 2)  # [B, 128, L]
+        h_t = h.transpose(1, 2)
         c1 = F.gelu(self.conv_k1(h_t))
         c3 = F.gelu(self.conv_k3(h_t))
-        feat = torch.cat([c1, c3], dim=1).transpose(1, 2)  # [B, L, 128]
-        feat = self.norm(feat)
+        feat = self.norm(torch.cat([c1, c3], dim=1).transpose(1, 2))
 
-        scores = self.attn_score(feat).squeeze(-1)
-        scores = scores.masked_fill(mask == 0, -1e4)
+        scores = self.attn_score(feat).squeeze(-1).masked_fill(mask == 0, -1e4)
         weights = torch.softmax(scores, dim=-1)
-        # If sequence is completely empty (blank OCR), return zeros cleanly
         has_tokens = (mask.sum(dim=-1, keepdim=True) > 0).float()
-        pooled = torch.sum(feat * weights.unsqueeze(-1), dim=1) * has_tokens
-        return self.dropout(pooled)
+        attn_pool = torch.sum(feat * weights.unsqueeze(-1), dim=1) * has_tokens
+        mean_pool = torch.sum(feat * mask.unsqueeze(-1), dim=1) / mask.sum(dim=-1, keepdim=True).clamp(min=1.0)
+        return self.proj(torch.cat([attn_pool, mean_pool], dim=-1)) * has_tokens
 
 
 @dataclass
@@ -181,11 +186,12 @@ class FusionOutputs:
     text_logits: torch.Tensor
     vision_weight: torch.Tensor
     text_weight: torch.Tensor
+    gate_logits: torch.Tensor
     joint_embedding: torch.Tensor
 
 
 class GatedMultimodalDocNet(nn.Module):
-    """Confidence-Gated Vision + Layout/Text Logit-Fusion Network with Temperature Scaling & OOD Prototypes."""
+    """True Adaptive Confidence-Gated Vision + Layout/Text Logit-Fusion Network (No Bypass Collapse)."""
 
     def __init__(self, num_classes: int = len(DOC_CLASSES), embed_dim: int = 128) -> None:
         super().__init__()
@@ -196,23 +202,26 @@ class GatedMultimodalDocNet(nn.Module):
 
         self.vision_head = nn.Linear(embed_dim, num_classes)
         self.text_head = nn.Linear(embed_dim, num_classes)
-        self.cross_head = nn.Sequential(
-            nn.Linear(embed_dim * 2, embed_dim),
-            nn.GELU(),
-            nn.Dropout(0.20),
-            nn.Linear(embed_dim, num_classes),
-        )
-        # Gate learns per-document modality reliability from both embeddings + OCR quality stats
+
+        # Gate inspects BOTH modality certainty (max prob + entropy of each head) AND OCR quality + embeddings!
+        # Input dim = 128 + 128 + 3 (ocr_quality) + 4 (v_max, v_ent, t_max, t_ent) + 1 (img_contrast)
         self.gate_net = nn.Sequential(
-            nn.Linear(embed_dim * 2 + 3, 64),
+            nn.Linear(embed_dim * 2 + 8, 64),
+            nn.LayerNorm(64),
             nn.GELU(),
+            nn.Dropout(0.15),
             nn.Linear(64, 2),
         )
-        # Post-hoc temperature scaling scalar (optimized on validation set, clamped >= 1.0)
         self.register_buffer("temperature", torch.tensor(1.0, dtype=torch.float32))
-        # Normalized class centroids in joint embedding space for neural OOD detection
         self.register_buffer("class_prototypes", torch.zeros((num_classes, embed_dim * 2), dtype=torch.float32))
         self.register_buffer("ood_sim_threshold", torch.tensor(0.55, dtype=torch.float32))
+
+    @staticmethod
+    def _head_stats(logits: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        probs = torch.softmax(logits.detach(), dim=-1)
+        max_p = probs.max(dim=-1, keepdim=True).values
+        ent = -(probs * torch.log(probs.clamp(min=1e-7))).sum(dim=-1, keepdim=True) / math.log(logits.size(-1))
+        return max_p, ent
 
     def forward(
         self,
@@ -222,17 +231,21 @@ class GatedMultimodalDocNet(nn.Module):
         ocr_quality: torch.Tensor,
         modality_mode: str = "fusion",
     ) -> FusionOutputs:
+        # Image visual richness signal (blank white page has near-zero std!)
+        img_std = image.std(dim=(1, 2, 3), keepdim=False).unsqueeze(-1).clamp(max=2.0)
+
         h_v = self.vision(image)
         h_t = self.layout_text(token_ids, coords)
         joint = F.normalize(torch.cat([h_v, h_t], dim=-1), dim=-1)
 
-        # Modality dropout during fusion training so neither stream dominates lazily
+        # Balanced modality dropout during fusion training so both heads stay sharp independently
         if self.training and modality_mode == "fusion":
             p = torch.rand(image.size(0), 1, device=image.device)
-            drop_t = (p < 0.22).float()
-            drop_v = ((p >= 0.22) & (p < 0.42)).float()
+            drop_t = (p < 0.18).float()
+            drop_v = ((p >= 0.18) & (p < 0.36)).float()
             h_t = h_t * (1.0 - drop_t)
             h_v = h_v * (1.0 - drop_v)
+            img_std = img_std * (1.0 - drop_v)
 
         logits_v = self.vision_head(h_v)
         logits_t = self.text_head(h_t)
@@ -240,20 +253,32 @@ class GatedMultimodalDocNet(nn.Module):
         if modality_mode == "vision_only":
             ones = torch.ones((image.size(0),), device=image.device)
             zeros = torch.zeros((image.size(0),), device=image.device)
-            return FusionOutputs(logits_v, logits_v, logits_t, ones, zeros, joint)
+            return FusionOutputs(logits_v, logits_v, logits_t, ones, zeros, torch.zeros((image.size(0), 2), device=image.device), joint)
         if modality_mode == "text_only":
             ones = torch.ones((image.size(0),), device=image.device)
             zeros = torch.zeros((image.size(0),), device=image.device)
-            return FusionOutputs(logits_t, logits_v, logits_t, zeros, ones, joint)
+            return FusionOutputs(logits_t, logits_v, logits_t, zeros, ones, torch.zeros((image.size(0), 2), device=image.device), joint)
 
-        gate_in = torch.cat([h_v, h_t, ocr_quality], dim=-1)
-        gate_w = torch.softmax(self.gate_net(gate_in), dim=-1)  # [B, 2]
+        v_max, v_ent = self._head_stats(logits_v)
+        t_max, t_ent = self._head_stats(logits_t)
+        gate_in = torch.cat([h_v.detach(), h_t.detach(), ocr_quality, v_max, v_ent, t_max, t_ent, img_std], dim=-1)
+        gate_logits = self.gate_net(gate_in)
+
+        # Hard-safety mask when one modality is literally absent (blank white image OR empty OCR)
+        no_ocr = (ocr_quality[:, 0] < 0.02)
+        blank_img = (img_std.squeeze(-1) < 0.05)
+        gate_w = torch.softmax(gate_logits, dim=-1)
+        if no_ocr.any():
+            gate_w = torch.where(no_ocr.unsqueeze(-1), torch.tensor([[0.96, 0.04]], device=image.device), gate_w)
+        if blank_img.any():
+            gate_w = torch.where(blank_img.unsqueeze(-1), torch.tensor([[0.04, 0.96]], device=image.device), gate_w)
+
         w_v = gate_w[:, 0]
         w_t = gate_w[:, 1]
 
-        logits_cross = self.cross_head(torch.cat([h_v, h_t], dim=-1))
-        fused = w_v.unsqueeze(-1) * logits_v + w_t.unsqueeze(-1) * logits_t + 0.35 * logits_cross
-        return FusionOutputs(fused, logits_v, logits_t, w_v, w_t, joint)
+        # Pure interpretable confidence-gated logit fusion (no bypass head collapsing the gate!)
+        fused = w_v.unsqueeze(-1) * logits_v + w_t.unsqueeze(-1) * logits_t
+        return FusionOutputs(fused, logits_v, logits_t, w_v, w_t, gate_logits, joint)
 
 
 def compute_ece(probs: np.ndarray, labels: np.ndarray, n_bins: int = 10) -> float:

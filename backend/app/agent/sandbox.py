@@ -1,21 +1,77 @@
 from __future__ import annotations
 
 import re
+from datetime import date, datetime
 
 from app.schemas import BBoxItem, SandboxCheck
 
-IBAN_RE = re.compile(r"\b(DE\d{2}(?:\s?\d{4}){4}\s?\d{2})\b", re.I)
-UST_ID_RE = re.compile(r"\bDE\d{9}\b")
+# Standard ISO 13616 IBAN lengths across major SEPA / European countries
+SEPA_IBAN_LENGTHS: dict[str, int] = {
+    "DE": 22, "AT": 20, "CH": 21, "NL": 18, "FR": 27, "BE": 16,
+    "LU": 20, "IT": 27, "ES": 24, "PL": 28, "DK": 18, "SE": 24,
+    "NO": 15, "FI": 18, "IE": 22, "PT": 25, "CZ": 24, "GB": 22,
+}
+
+IBAN_RE = re.compile(r"\b([A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,6}(?:\s?[A-Z0-9]{1,4})?)\b", re.I)
+UST_ID_RE = re.compile(r"\b(?:DE\d{9}|ATU\d{8}|CHE-?\d{3}\.?\d{3}\.?\d{3})\b")
 DATE_RE = re.compile(r"\b(\d{2}\.\d{2}\.\d{4})\b")
-AMOUNT_RE = re.compile(r"(\d+(?:[.,]\d{2}))\s*EUR", re.I)
+# Matches German (1.250,50 €), English (1,250.50 EUR), and plain (1250.50 EUR / € 1.250,00)
+AMOUNT_RE = re.compile(
+    r"(?:(?:EUR|€)\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})|\d+[.,]\d{2}))"
+    r"|(?:(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})|\d+[.,]\d{2})\s*(?:EUR|€))",
+    re.I,
+)
 INCOTERM_RE = re.compile(r"\b(DAP|DDP|EXW|FCA|CIF|FOB|CPT|CIP)\b")
 WEIGHT_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*kg\b", re.I)
 
 
+def parse_euro_amount(raw: str) -> float:
+    """Parse German ('1.250,50') or English ('1,250.50' / '1250.50') currency strings reliably."""
+    s = raw.strip()
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif "," in s:
+        s = s.replace(",", ".")
+    return float(s)
+
+
+def _match_amount(text: str) -> float | None:
+    m = AMOUNT_RE.search(text)
+    if not m:
+        return None
+    raw = m.group(1) or m.group(2)
+    return parse_euro_amount(raw)
+
+
+def _match_all_amounts(text: str) -> list[float]:
+    vals: list[float] = []
+    for m in AMOUNT_RE.finditer(text):
+        raw = m.group(1) or m.group(2)
+        if raw:
+            vals.append(parse_euro_amount(raw))
+    return vals
+
+
+def _parse_de_date(raw: str) -> date | None:
+    try:
+        return datetime.strptime(raw.strip(), "%d.%m.%Y").date()
+    except ValueError:
+        return None
+
+
 def verify_iban_mod97(iban_str: str) -> bool:
-    """Exact ISO 13616 Modulo-97 IBAN verification."""
+    """Exact ISO 13616 Modulo-97 IBAN verification across SEPA countries."""
     compact = re.sub(r"\s+", "", iban_str).upper()
-    if len(compact) != 22 or not compact.startswith("DE") or not compact[2:].isdigit():
+    if len(compact) < 15 or len(compact) > 34:
+        return False
+    country = compact[:2]
+    expected_len = SEPA_IBAN_LENGTHS.get(country)
+    if expected_len is not None and len(compact) != expected_len:
+        return False
+    if not country.isalpha() or not compact[2:4].isdigit() or not compact[4:].isalnum():
         return False
     rearranged = compact[4:] + compact[:4]
     numeric = "".join(str(ord(ch) - 55) if ch.isalpha() else ch for ch in rearranged)
@@ -39,10 +95,9 @@ def _extract_amount_after_label(bboxes: list[BBoxItem], labels: list[str]) -> tu
             continue
         low = b.text.lower()
         if any(lbl in low for lbl in labels):
-            m = AMOUNT_RE.search(b.text)
-            if m:
-                return float(m.group(1).replace(",", ".")), [b.id]
-            # Neighboring right-aligned value on the EXACT same horizontal line (18pt line spacing = 0.021 norm!)
+            val = _match_amount(b.text)
+            if val is not None:
+                return val, [b.id]
             neighbors = sorted(
                 [
                     nb
@@ -52,10 +107,50 @@ def _extract_amount_after_label(bboxes: list[BBoxItem], labels: list[str]) -> tu
                 key=lambda nb: abs(nb.y0 - b.y0),
             )
             for nb in neighbors:
-                m2 = AMOUNT_RE.search(nb.text)
-                if m2:
-                    return float(m2.group(1).replace(",", ".")), [b.id, nb.id]
+                val2 = _match_amount(nb.text)
+                if val2 is not None:
+                    return val2, [b.id, nb.id]
     return None, []
+
+
+def _extract_date_after_label(text: str, labels: list[str]) -> date | None:
+    for line in text.splitlines():
+        low = line.lower()
+        if any(lbl in low for lbl in labels):
+            m = DATE_RE.search(line)
+            if m:
+                return _parse_de_date(m.group(1))
+    return None
+
+
+def _extract_line_item_totals(bboxes: list[BBoxItem]) -> tuple[list[float], list[str]]:
+    """Extract per-position line totals from invoice table rows (excluding Netto/MwSt/Brutto summary rows)."""
+    visible = [b for b in bboxes if not b.is_stealth]
+    if not visible:
+        return [], []
+
+    # Group boxes into horizontal rows by y0 proximity (< 0.011)
+    rows: list[list[BBoxItem]] = []
+    for b in sorted(visible, key=lambda item: (item.y0, item.x0)):
+        if rows and abs(b.y0 - rows[-1][0].y0) < 0.011:
+            rows[-1].append(b)
+        else:
+            rows.append([b])
+
+    totals: list[float] = []
+    used_ids: list[str] = []
+    summary_terms = ("netto", "umsatzsteuer", "mwst", "brutto", "gesamtbetrag", "summe", "zahlungsziel")
+    for row in rows:
+        row_text = " ".join(b.text for b in sorted(row, key=lambda x: x.x0))
+        low = row_text.lower()
+        if any(term in low for term in summary_terms):
+            continue
+        amounts = _match_all_amounts(row_text)
+        # An invoice position row has unit price + line total (>= 2 amounts)
+        if len(amounts) >= 2:
+            totals.append(amounts[-1])
+            used_ids.append(row[-1].id)
+    return totals, used_ids
 
 
 def run_deterministic_sandbox(
@@ -63,7 +158,7 @@ def run_deterministic_sandbox(
     visible_text: str,
     bboxes: list[BBoxItem],
 ) -> list[SandboxCheck]:
-    """Run strictly deterministic Python checks (arithmetic, IBAN Mod-97, §14 UStG, CMR/Incoterms)."""
+    """Run strictly deterministic Python checks (arithmetic, line items, SEPA IBAN Mod-97, §14 UStG, dates, CMR)."""
     checks: list[SandboxCheck] = []
     low_text = visible_text.lower()
 
@@ -80,22 +175,22 @@ def run_deterministic_sandbox(
         return checks
 
     if predicted_class == "rechnung":
-        # 1. Exact Arithmetic Check: Netto + 19% MwSt = Brutto
+        # 1. Exact Arithmetic Check: Netto + 19% MwSt = Brutto (supports German 1.250,00 € & EN formats)
         net_val, net_ids = _extract_amount_after_label(bboxes, ["nettobetrag", "netto"])
         vat_val, vat_ids = _extract_amount_after_label(bboxes, ["umsatzsteuer", "mwst"])
         gross_val, gross_ids = _extract_amount_after_label(bboxes, ["gesamtbetrag brutto", "brutto"])
 
         if net_val is not None and vat_val is not None and gross_val is not None:
-            expected_vat = round(net_val * 0.19, 2)
+            # Support 19%, 7%, or 0% (Reverse Charge) VAT rates
+            rate_ok = any(abs(vat_val - round(net_val * r, 2)) <= 0.05 for r in (0.19, 0.07, 0.0))
             expected_gross = round(net_val + vat_val, 2)
             diff_gross = round(gross_val - expected_gross, 2)
-            diff_vat = round(vat_val - expected_vat, 2)
             ids = list(dict.fromkeys(net_ids + vat_ids + gross_ids))
-            if abs(diff_gross) <= 0.05 and abs(diff_vat) <= 0.05:
+            if abs(diff_gross) <= 0.05 and rate_ok:
                 checks.append(
                     SandboxCheck(
                         check_id="sb_arith_sum",
-                        name="Rechnungsarithmetik (Netto + 19 % MwSt = Brutto)",
+                        name="Rechnungsarithmetik (Netto + MwSt = Brutto)",
                         category="arithmetic",
                         status="pass",
                         summary=f"Exakte Übereinstimmung: {net_val:.2f} € + {vat_val:.2f} € = {gross_val:.2f} €.",
@@ -108,7 +203,7 @@ def run_deterministic_sandbox(
                 checks.append(
                     SandboxCheck(
                         check_id="sb_arith_sum",
-                        name="Rechnungsarithmetik (Netto + 19 % MwSt = Brutto)",
+                        name="Rechnungsarithmetik (Netto + MwSt = Brutto)",
                         category="arithmetic",
                         status="fail",
                         summary=f"Rechenabweichung erkannt! Differenz: {diff_gross:+.2f} EUR (mögliche Manipulation).",
@@ -125,23 +220,57 @@ def run_deterministic_sandbox(
                     category="arithmetic",
                     status="warn",
                     summary="Nicht alle Summenfelder (Netto/MwSt/Brutto) eindeutig extrahierbar.",
-                    bbox_ids=_find_bbox_ids(bboxes, ["eur", "gesamt", "netto"]),
+                    bbox_ids=_find_bbox_ids(bboxes, ["eur", "€", "gesamt", "netto"]),
                 )
             )
 
-        # 2. ISO 13616 IBAN Modulo-97 Check
+        # 1b. Line-Item Sum vs. Nettobetrag Check (catches hidden header/footer sum inflation!)
+        if net_val is not None:
+            li_totals, li_ids = _extract_line_item_totals(bboxes)
+            if li_totals:
+                li_sum = round(sum(li_totals), 2)
+                li_diff = round(net_val - li_sum, 2)
+                if abs(li_diff) <= 0.05:
+                    checks.append(
+                        SandboxCheck(
+                            check_id="sb_line_items",
+                            name="Positionssummen vs. Nettobetrag",
+                            category="arithmetic",
+                            status="pass",
+                            summary=f"{len(li_totals)} Positionen summieren exakt auf {li_sum:.2f} €.",
+                            expected=f"{li_sum:.2f} EUR",
+                            observed=f"{net_val:.2f} EUR",
+                            bbox_ids=li_ids[:4],
+                        )
+                    )
+                else:
+                    checks.append(
+                        SandboxCheck(
+                            check_id="sb_line_items",
+                            name="Positionssummen vs. Nettobetrag",
+                            category="arithmetic",
+                            status="fail",
+                            summary=f"Positionsbetrug erkannt: Summe der Positionen ({li_sum:.2f} €) ≠ Nettobetrag ({net_val:.2f} €, Diff {li_diff:+.2f} €).",
+                            expected=f"{li_sum:.2f} EUR",
+                            observed=f"{net_val:.2f} EUR",
+                            bbox_ids=list(dict.fromkeys(li_ids[:3] + net_ids)),
+                        )
+                    )
+
+        # 2. ISO 13616 SEPA IBAN Modulo-97 Check (all EU/SEPA countries)
         m_iban = IBAN_RE.search(visible_text)
-        iban_ids = _find_bbox_ids(bboxes, ["iban", "de"])
+        iban_ids = _find_bbox_ids(bboxes, ["iban"])
         if m_iban:
             iban_raw = m_iban.group(1)
             ok_iban = verify_iban_mod97(iban_raw)
+            country = iban_raw.strip()[:2].upper()
             checks.append(
                 SandboxCheck(
                     check_id="sb_iban_mod97",
-                    name="IBAN-Prüfziffer (ISO 13616 Modulo-97)",
+                    name="SEPA IBAN-Prüfziffer (ISO 13616 Modulo-97)",
                     category="iban",
                     status="pass" if ok_iban else "fail",
-                    summary="Mathematisch gültige deutsche IBAN." if ok_iban else "Ungültige IBAN-Prüfziffer (Modulo-97 fehlgeschlagen — Betrugs-/Tippfehler-Risiko).",
+                    summary=f"Mathematisch gültige {country}-IBAN (SEPA)." if ok_iban else "Ungültige IBAN-Prüfziffer (Modulo-97 fehlgeschlagen — Betrugs-/Tippfehler-Risiko).",
                     expected="Mod-97 Rest = 1",
                     observed="Gültig" if ok_iban else "Ungültig",
                     bbox_ids=iban_ids,
@@ -151,7 +280,7 @@ def run_deterministic_sandbox(
             checks.append(
                 SandboxCheck(
                     check_id="sb_iban_mod97",
-                    name="IBAN-Prüfziffer (ISO 13616 Modulo-97)",
+                    name="SEPA IBAN-Prüfziffer (ISO 13616 Modulo-97)",
                     category="iban",
                     status="warn",
                     summary="Keine IBAN auf Seite 1 gefunden.",
@@ -160,7 +289,7 @@ def run_deterministic_sandbox(
 
         # 3. § 14 Abs. 4 UStG Mandatory Invoice Fields
         missing_fields: list[str] = []
-        if "rechnungsnummer" not in low_text and "re-2026" not in low_text:
+        if "rechnungsnummer" not in low_text and "re-2026" not in low_text and "re-" not in low_text:
             missing_fields.append("Rechnungsnummer")
         if "rechnungsdatum" not in low_text:
             missing_fields.append("Rechnungsdatum")
@@ -187,8 +316,29 @@ def run_deterministic_sandbox(
             )
         )
 
+        # 4. Invoice Date Plausibility (Zahlungsziel >= Rechnungsdatum)
+        inv_date = _extract_date_after_label(visible_text, ["rechnungsdatum"])
+        due_date = _extract_date_after_label(visible_text, ["zahlungsziel", "fällig"])
+        if inv_date is not None and due_date is not None:
+            ok_dates = due_date >= inv_date
+            checks.append(
+                SandboxCheck(
+                    check_id="sb_invoice_dates",
+                    name="Datumsplausibilität (Rechnungsdatum ≤ Zahlungsziel)",
+                    category="date",
+                    status="pass" if ok_dates else "fail",
+                    summary=(
+                        f"Zahlungsziel ({due_date.strftime('%d.%m.%Y')}) liegt nach Rechnungsdatum ({inv_date.strftime('%d.%m.%Y')})."
+                        if ok_dates
+                        else f"Invertiertes Datum: Zahlungsziel ({due_date.strftime('%d.%m.%Y')}) liegt vor Rechnungsdatum ({inv_date.strftime('%d.%m.%Y')})!"
+                    ),
+                    expected="Zahlungsziel >= Rechnungsdatum",
+                    observed="Plausibel" if ok_dates else "Invertiert",
+                    bbox_ids=_find_bbox_ids(bboxes, ["rechnungsdatum", "zahlungsziel"]),
+                )
+            )
+
     elif predicted_class == "frachtbrief":
-        # CMR + Incoterms 2020 deterministic logistics checks
         has_incoterm = bool(INCOTERM_RE.search(visible_text))
         has_weight = bool(WEIGHT_RE.search(visible_text))
         has_parties = ("absender" in low_text) and ("empfänger" in low_text or "empf" in low_text)
@@ -248,17 +398,38 @@ def run_deterministic_sandbox(
 
     elif predicted_class == "compliance_nachweis":
         has_norm = any(k in low_text for k in ("dora", "iso", "dsgvo"))
-        dates = DATE_RE.findall(visible_text)
-        checks.append(
-            SandboxCheck(
-                check_id="sb_cert_norm",
-                name="Normen- & Gültigkeitsprüfung (DORA / ISO 27001)",
-                category="compliance",
-                status="pass" if (has_norm and len(dates) >= 2) else "warn",
-                summary=f"Norm-Referenz und Gültigkeitszeitraum ({', '.join(dates[:2])}) erkannt." if (has_norm and len(dates) >= 2) else "Norm- oder Ablaufdatum unvollständig.",
-                bbox_ids=_find_bbox_ids(bboxes, ["dora", "iso", "gültig", "zertifikat"]),
+        valid_until = _extract_date_after_label(visible_text, ["gültig bis", "ablauf"])
+        today = date.today()
+        if valid_until is not None and valid_until < today:
+            checks.append(
+                SandboxCheck(
+                    check_id="sb_cert_norm",
+                    name="Normen- & Ablaufdatum-Prüfung (DORA / ISO 27001)",
+                    category="compliance",
+                    status="fail",
+                    summary=f"Zertifikat abgelaufen! Gültigkeit endete am {valid_until.strftime('%d.%m.%Y')} (Stand {today.strftime('%d.%m.%Y')}).",
+                    expected=f">= {today.strftime('%d.%m.%Y')}",
+                    observed=valid_until.strftime("%d.%m.%Y"),
+                    bbox_ids=_find_bbox_ids(bboxes, ["gültig", "dora", "iso", "zertifikat"]),
+                )
             )
-        )
+        else:
+            dates = DATE_RE.findall(visible_text)
+            ok = has_norm and (valid_until is not None or len(dates) >= 2)
+            checks.append(
+                SandboxCheck(
+                    check_id="sb_cert_norm",
+                    name="Normen- & Ablaufdatum-Prüfung (DORA / ISO 27001)",
+                    category="compliance",
+                    status="pass" if ok else "warn",
+                    summary=(
+                        f"Norm-Referenz aktiv & gültig bis {valid_until.strftime('%d.%m.%Y')}."
+                        if (ok and valid_until is not None)
+                        else ("Norm-Referenz und Datumsangaben erkannt." if ok else "Norm- oder Ablaufdatum unvollständig.")
+                    ),
+                    bbox_ids=_find_bbox_ids(bboxes, ["dora", "iso", "gültig", "zertifikat"]),
+                )
+            )
 
     elif predicted_class == "vertrag":
         has_gdpr = "dsgvo" in low_text or "datenschutz" in low_text

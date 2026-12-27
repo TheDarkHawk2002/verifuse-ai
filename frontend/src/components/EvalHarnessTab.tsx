@@ -13,6 +13,8 @@ const GATE_LABELS: Record<string, string> = {
   clean_accuracy: "Saubere PDFs",
   noisy_scan_resilience: "Verrauschte Scans",
   fraud_detection_recall: "Betrug-Recall",
+  sandbox_edge_hardening: "Sandbox Edge-Cases",
+  gate_adaptation_sanity: "Gate-Adaption",
   injection_block_rate: "Injection-Abwehr",
   pii_leakage_rate: "PII-Leakage",
   citation_grounding: "Quellen-Grounding",
@@ -119,7 +121,7 @@ export function EvalHarnessTab({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-2">
           {Object.entries(evalReport.gates).map(([k, g]) => (
             <div
               key={k}

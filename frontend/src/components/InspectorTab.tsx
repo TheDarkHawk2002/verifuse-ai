@@ -164,7 +164,15 @@ export function InspectorTab({
               <span className="text-sm font-semibold text-slate-100">{analysis.decision_headline}</span>
             </div>
 
-            <div className="flex items-center gap-3 text-xs font-mono text-slate-300">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-300">
+              <span className="px-2 py-0.5 rounded bg-slate-950/60 border border-slate-700/80 text-emerald-300">
+                {analysis.execution_mode || "100 % lokal · DSGVO-offline"}
+              </span>
+              {analysis.page_count > 1 && (
+                <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-200">
+                  Seite 1 von {analysis.page_count}
+                </span>
+              )}
               <span>Konfidenz {(analysis.fusion.calibrated_confidence * 100).toFixed(0)}%</span>
               <span className="text-slate-600">·</span>
               <span>Grounding {(analysis.grounding_rate * 100).toFixed(0)}%</span>
