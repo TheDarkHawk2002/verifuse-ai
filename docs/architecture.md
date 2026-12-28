@@ -1,25 +1,17 @@
-# VeriFuse AI — Architektur & Engineering-Entscheidungen
+# Architektur — VeriFuse AI
 
-## 1. Kernprinzip: Deterministisch vs. Probabilistisch
-In produktiver Enterprise-KI (Finanzwesen, Logistik, Öffentlicher Sektor) scheitern reine LLM-Wrapper an drei Stellen: Rechenfehler, halluzinierte Gesetzesbezüge und versteckte Prompt Injections. **VeriFuse AI** trennt deshalb strikt:
-
-| Schicht | Verfahren | Verantwortung |
+## Prinzip: Deterministisch vs. Probabilistisch
+| Schicht | Technik | Aufgabe |
 |---|---|---|
-| **Ingest & Stealth-Scan** | PyMuPDF (`fitz`) + RapidOCR | Bildrendering, 2D-Bounding-Boxes, Erkennung unsichtbarer weißer/Mikro-Textschichten |
-| **InjectShield Guardrail** | Trainiertes 1D-CNN (PyTorch) + Pattern-Fuser | Abfangen von Indirect Prompt Injections *vor* RAG & Agent |
-| **Multimodal Logit-Fusion** | `GatedMultimodalDocNet` (Vision-CNN + Text+2D-Layout + Learned Gate) | Dokumentklassifikation, Grad-CAM XAI, Temperature Scaling & Prototype-OOD |
-| **DSGVO PII-Redaction** | Deterministischer Regex/Entity-Layer | Maskierung von IBAN, USt-IdNr., E-Mail, Telefon & Personen vor jeder Weiterverarbeitung |
-| **Deterministic Sandbox** | Reines Python (unit-getestet) | Exakte Rechnungsarithmetik, ISO 13616 IBAN Modulo-97, § 14 UStG & Incoterms-Prüfung |
-| **Hybrid Norm-RAG** | BM25 + TF-IDF Cosine + Reciprocal Rank Fusion | Multi-Query-Abruf aus deutschem/EU-Normenkorpus mit exakten Chunk-IDs |
-| **Grounded Synthesis** | 7-Node State Machine mit Citation-Invariante | Verknüpft jeden Befund mit Bounding-Box und/oder Norm-ID (100 % Grounding) |
+| **Ingest & Stealth** | PyMuPDF + RapidOCR | 2D-Bounding-Boxes, Niedrigkontrast-/Mikrotext- & PDF-Metadaten-Scan |
+| **InjectShield** | De-Obfuscation + Dual TF-IDF PyTorch MLP | Indirect Prompt Injections *vor* RAG/Agent blockieren |
+| **Multimodal Fusion** | Vision-CNN + Text/2D-BBox + Learned Gate | Klassifikation, Grad-CAM XAI, Temperature Scaling & OOD-Prototypen |
+| **PII-Redaction** | Deterministischer Regex/Entity-Layer | IBAN, USt-IdNr., E-Mail, Telefon & Personen nach DSGVO maskieren |
+| **Sandbox** | Unit-getestetes Python | DE-Zahlen (`1.250,00 €`), Positionssummen, SEPA Mod-97, § 14 UStG, Ablaufdaten |
+| **Hybrid Norm-RAG** | BM25 + TF-IDF Cosine (RRF) | Multi-Query-Abruf aus deutschem/EU-Normenkorpus mit Chunk-IDs |
+| **Audit Synthesis** | 7-Node State Machine | 100 % Citation-Grounding (Bounding-Box oder Norm-ID) |
 
-## 2. Warum Confidence-Gated Logit-Fusion + Self-Training?
-- **Vision-Only** versagt bei neutralen Shared-Corporate-Templates, in denen Rechnungen, Lieferscheine und Verträge optisch nahezu identisch aussehen.
-- **Text+2D-Layout-Only** verliert stark bei verrauschten, gekippten Fax-/Büroscans mit hohem OCR-Dropout.
-- **GatedMultimodalDocNet** lernt über ein eigenes Gate-Netzwerk (gefüttert mit beiden Embeddings und OCR-Qualitätsstatistiken), pro Dokument dynamisch zwischen Vision- und Text-Logits umzuschalten — und wird mittels **Synthetic Hard-Case Augmentation** sowie **Confidence-Gated Self-Training** (Pseudo-Labeling ab ≥ 80 % kalibrierter Konfidenz, gewichtet mit 0.65) weiter stabilisiert.
-
-## 3. OOD-Abstention & Kalibrierung
-Standard-Softmax-Netze sind auf unbekannten Dokumenten chronisch überkonfident. VeriFuse AI kombiniert daher:
-1. **Label Smoothing (`0.08`)** im Training gegen unkontrolliertes Logit-Wachstum.
-2. **Post-hoc Temperature Scaling (`T >= 1.0`)** auf dem Validierungsset zur Minimierung des Expected Calibration Error (`ECE`).
-3. **Neural Class-Prototype Cosine Similarity** im gemeinsamen 256-dim Embedding-Raum + Entropie-Schwelle für sichere Eskalation an **Human-in-the-Loop** (EU AI Act Art. 14).
+## ML-Design
+- **Spatial BBox Dropout (`30 %`) + Komposita-5-Gramme:** Verhindert Layout-Overfitting auf synthetische Koordinaten und steigert Zero-Shot-Erkennung auf echten ZUGFeRD-PDFs (`1/12 → 9/12`).
+- **Reliabilitäts-supervisiertes Gate:** Kein Bypass-Kollaps; schaltet adaptiv zwischen Vision (bei verrauschten Scans / fehlendem OCR) und Text (bei Shared-Templates).
+- **OOD-Abstention:** Label Smoothing (`0.08`) + Temperature Scaling (`T ≥ 1.0`) + Neural Prototypes + Entropie-Guard → `100 %` Eskalation an Human-in-the-Loop.
